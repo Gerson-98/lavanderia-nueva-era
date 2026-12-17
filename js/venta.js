@@ -1042,26 +1042,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const notasEntrega = clienteSeleccionado
       ? (clienteSeleccionado.notas || '')
       : domicilioNotasEl.value.trim();
+    const nombreRapido = (document.getElementById('venta-nombre-rapido').value || '').trim();
     const clienteId = ventaClienteSelectEl.value ? parseInt(ventaClienteSelectEl.value, 10) : null;
 
     // El botón se bloquea ya mismo (antes de pedir el código) para que un
     // doble toque no registre la venta dos veces.
     botonConfirmarEl.disabled = true;
 
-    // Sin códigos de vendedor creados no se puede vender: sin ellos no se
-    // sabría quién hizo cada venta (Pin.pedir dejaría pasar con la sesión).
-    let hayCodigos = false;
-    try {
-      hayCodigos = await Auth.hayPinsConfigurados();
-    } catch (err) {
-      hayCodigos = false;
-    }
-    if (!hayCodigos) {
-      window.alert('No hay códigos de vendedor creados. Crea al menos uno en Usuarios para poder vender.');
-      botonConfirmarEl.disabled = false;
-      return;
-    }
-
+    // Quién vende: con códigos de vendedor se pregunta; si no hay ninguno se usa
+    // la persona con sesión iniciada (ver Pin.pedir).
     const vendedor = await Pin.pedir('Confirmar venta');
     if (!vendedor) {
       botonConfirmarEl.disabled = false;
@@ -1093,7 +1082,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         tipoEntrega: esPedidosYa ? 'pedidosya' : esDomicilio ? 'domicilio' : 'local',
         costoEnvio,
         clienteId,
-        clienteNombre: esDomicilio ? nombreCliente : esPedidosYa ? nombrePedidosYa : '',
+        clienteNombre: esDomicilio ? nombreCliente : esPedidosYa ? nombrePedidosYa : (clienteSeleccionado ? clienteSeleccionado.nombre : nombreRapido),
         clienteTelefono: esDomicilio ? telefonoCliente : '',
         clienteDireccion: esDomicilio ? direccionCliente : '',
         telefonoAlterno: esDomicilio ? telefonoAlterno : '',
@@ -1127,7 +1116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         esPedidosYa,
         telefonoNegocio,
         direccionNegocio,
-        clienteNombre: esPedidosYa ? nombrePedidosYa : nombreCliente,
+        clienteNombre: esPedidosYa ? nombrePedidosYa : (nombreCliente || (clienteSeleccionado ? clienteSeleccionado.nombre : nombreRapido)),
         clienteTelefono: telefonoCliente,
         clienteDireccion: direccionCliente,
         telefonoAlterno,
@@ -1142,6 +1131,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       resultadoVueltoEl.classList.add('oculto');
       actualizarCamposDePagoElectronico();
       limpiarCamposDomicilio();
+      document.getElementById('venta-nombre-rapido').value = '';
       renderizarCarrito();
     } catch (err) {
       mostrarError('No se pudo registrar la venta. Intenta de nuevo.');
@@ -1213,6 +1203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <p class="recibo-metodo">Método de pago: ${etiquetaMetodoPago(venta.metodoPago)}</p>
       ${domicilioHtml}
+      ${!venta.esDomicilio && !venta.esPedidosYa && venta.clienteNombre ? `<div class="recibo-domicilio"><strong>👤 Cliente:</strong> ${escaparHtml(venta.clienteNombre)}</div>` : ''}
       ${venta.esPedidosYa ? `<div class="recibo-domicilio"><strong>🛍️ Pedidos Ya</strong><div>Cliente: ${escaparHtml(venta.clienteNombre || '')}</div></div>` : ''}
       <p class="recibo-gracias">¡Gracias por su compra!</p>
     `;
@@ -1238,6 +1229,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const lineasDireccionNegocio = venta.direccionNegocio ? ImpresoraBLE.partirTexto(venta.direccionNegocio, 44) : [];
     alturaFija += lineasDireccionNegocio.length * 20;
     if (venta.esPedidosYa) alturaFija += 44;
+    const nombreMostrador = !venta.esDomicilio && !venta.esPedidosYa && venta.clienteNombre ? venta.clienteNombre : '';
+    if (nombreMostrador) alturaFija += 30;
     const cantidadNotas = venta.lineas.filter((l) => l.nota).length;
     // Margen extra al final: sin esto, el corte automático de la impresora
     // cae encima del último texto en vez de dejarlo completo antes de cortar.
@@ -1347,6 +1340,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     ctx.textAlign = 'center';
     ctx.fillText(`Método de pago: ${etiquetaMetodoPago(venta.metodoPago)}`, ancho / 2, y);
     y += 24;
+
+    if (nombreMostrador) {
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(recortarTexto(ctx, `Cliente: ${nombreMostrador}`, ancho - margenX * 2), margenX, y);
+      y += 30;
+    }
 
     if (venta.esPedidosYa) {
       ctx.textAlign = 'left';
@@ -1504,4 +1504,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   await cargarBancos();
   await cargarAjustes();
   renderizarCarrito();
+});
+
+// Con "A domicilio" se piden el nombre y los datos completos: se oculta el
+// campo de nombre rápido para no duplicar.
+document.addEventListener('click', (e) => {
+  if (!e.target.closest || !e.target.closest('.chip-entrega')) return;
+  setTimeout(() => {
+    const dom = document.querySelector('.chip-entrega.activo');
+    const campo = document.getElementById('campo-nombre-rapido');
+    if (campo) campo.classList.toggle('oculto', !!dom && dom.dataset.tipo === 'domicilio');
+  }, 0);
 });

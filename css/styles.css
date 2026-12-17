@@ -2951,3 +2951,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .check-docena input { width: 24px; height: 24px; flex-shrink: 0; margin: 0; }
 .campo-doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ayuda-campo { grid-column: 1 / -1; margin: 0 0 8px; font-size: 13px; color: var(--color-texto-suave); }
+
+/* Cobro: el botón de confirmar siempre a la vista, aunque el formulario sea largo */
+.tarjeta-cobro .boton-confirmar { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 14px -6px #fff, 0 -14px 0 0 #fff; }

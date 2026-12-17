@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lavanderia-v5';
+const CACHE_NAME = 'lavanderia-v6';
 
 const ARCHIVOS_ESTATICOS = [
   './',
