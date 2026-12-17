@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Vender - Lavandería Nueva Era</title>
+
+  <link rel="manifest" href="../manifest.json" />
+  <meta name="theme-color" content="#0a6cb8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Lavandería Nueva Era" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
+
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body class="pagina-venta">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-header__izquierda">
+        <img src="../icons/logo.png" alt="Lavandería Nueva Era" class="logo-imagen--header" />
+        <h1 class="app-header__titulo">Lavandería Nueva Era</h1>
+      </div>
+
+      <nav class="app-nav" aria-label="Secciones">
+        <a href="venta.html" class="activo" aria-current="page"><span class="tab-ico" aria-hidden="true">🛒</span><span class="tab-txt">Vender</span></a>
+        <a href="pedidos.html"><span class="tab-ico" aria-hidden="true">📋</span><span class="tab-txt">Pedidos</span></a>
+        <a href="caja.html"><span class="tab-ico" aria-hidden="true">💵</span><span class="tab-txt">Caja</span></a>
+        <a href="productos.html"><span class="tab-ico" aria-hidden="true">🧺</span><span class="tab-txt">Productos</span></a>
+        <a href="clientes.html"><span class="tab-ico" aria-hidden="true">👤</span><span class="tab-txt">Clientes</span></a>
+        <a href="reportes.html" id="nav-reportes"><span class="tab-ico" aria-hidden="true">📊</span><span class="tab-txt">Reportes</span></a>
+        <a href="inicio.html"><span class="tab-ico" aria-hidden="true">🏠</span><span class="tab-txt">Inicio</span></a>
+        <a href="respaldo.html" id="nav-respaldo"><span class="tab-ico" aria-hidden="true">☁️</span><span class="tab-txt">Respaldo</span></a>
+        <a href="usuarios.html" id="nav-usuarios"><span class="tab-ico" aria-hidden="true">⚙️</span><span class="tab-txt">Usuarios</span></a>
+      </nav>
+
+      <div class="app-header__derecha">
+        <span class="app-header__usuario" id="nombre-usuario-activo"></span>
+        <button class="boton-salir" id="boton-salir" type="button">🔒 Cerrar sesión</button>
+      </div>
+    </header>
+
+    <main class="app-main app-main--venta">
+
+      <div id="aviso-caja-cerrada" class="aviso-caja-cerrada oculto">
+        <span class="icono">🔒</span>
+        <h2>No hay una caja abierta</h2>
+        <p>Antes de registrar ventas, alguien debe abrir la caja del turno (contar el efectivo inicial).</p>
+        <a href="caja.html" class="boton boton-primario boton-ancho-auto">Ir a abrir caja</a>
+      </div>
+
+      <div class="venta-layout" id="venta-layout">
+
+        <section class="venta-productos" aria-label="Servicios">
+          <div class="venta-barra">
+            <div class="venta-categorias" id="venta-categorias" role="tablist" aria-label="Categorías"></div>
+            <input
+              type="search"
+              id="buscador-venta"
+              class="buscador-productos"
+              placeholder="🔍 Buscar prenda…"
+              aria-label="Buscar producto"
+            />
+          </div>
+
+          <div id="venta-grilla" class="venta-grilla"></div>
+
+          <div id="venta-estado-vacio" class="estado-vacio oculto">
+            <span class="icono">🧺</span>
+            <p>No hay productos que coincidan.</p>
+          </div>
+        </section>
+
+        <aside class="venta-carrito" id="venta-carrito" aria-label="Pedido">
+          <button type="button" class="venta-carrito__cabecera" id="carrito-toggle" aria-expanded="false">
+            <span class="venta-carrito__titulo">🧾 Pedido</span>
+            <span class="venta-carrito__conteo" id="carrito-conteo">0</span>
+            <span class="venta-carrito__resumen" id="carrito-resumen">Vacío</span>
+            <span class="venta-carrito__flecha" aria-hidden="true">▴</span>
+          </button>
+
+          <div class="venta-carrito__cuerpo">
+            <div id="carrito-lista" class="carrito-lista"></div>
+
+            <div id="carrito-vacio" class="estado-vacio carrito-vacio">
+              <span class="icono">🧺</span>
+              <p>Toca Lavar, Secar o Lavar y secar en cada prenda.</p>
+            </div>
+          </div>
+
+          <div class="venta-carrito__pie">
+            <div class="carrito-total">
+              <span>Total</span>
+              <span id="carrito-total-monto">Q 0.00</span>
+            </div>
+            <div class="carrito-acciones">
+              <button type="button" class="boton boton-vaciar" id="boton-vaciar-pedido" disabled>Vaciar</button>
+              <button type="button" class="boton boton-primario boton-cobrar" id="boton-cobrar" disabled>Cobrar</button>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Armador: servicio, cantidad y nota antes de agregar -->
+  <div class="fondo-modal fondo-modal--hoja oculto" id="fondo-armador">
+    <div class="tarjeta-modal tarjeta-armador" role="dialog" aria-modal="true" aria-labelledby="armador-nombre">
+      <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-armador" aria-label="Cerrar">✕</button>
+      <div class="armador-foto" id="armador-foto"></div>
+      <div class="armador-cuerpo">
+        <div class="armador-encabezado">
+          <h3 id="armador-nombre"></h3>
+          <span class="armador-precio-base" id="armador-precio-base"></span>
+        </div>
+        <div id="armador-grupos" class="armador-grupos"></div>
+        <div class="armador-grupo">
+          <h4>Nota para el pedido</h4>
+          <div class="armador-notas-rapidas" id="armador-notas-rapidas"></div>
+          <input type="text" id="armador-nota" placeholder="Ej. mancha de vino en la manga" maxlength="80" />
+        </div>
+      </div>
+      <div class="armador-pie">
+        <div class="stepper-grande" aria-label="Cantidad">
+          <button type="button" class="boton-stepper" id="armador-menos" aria-label="Uno menos">−</button>
+          <span id="armador-cantidad">1</span>
+          <button type="button" class="boton-stepper" id="armador-mas" aria-label="Uno más">+</button>
+        </div>
+        <button type="button" class="boton boton-primario boton-agregar" id="armador-agregar">Agregar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cobro: entrega, cliente y forma de pago -->
+  <div class="fondo-modal oculto" id="fondo-cobro">
+    <div class="tarjeta-modal tarjeta-cobro" role="dialog" aria-modal="true" aria-labelledby="cobro-titulo">
+      <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-cobro" aria-label="Cerrar">✕</button>
+      <div class="cobro-encabezado">
+        <h3 id="cobro-titulo">Cobrar pedido</h3>
+        <div class="cobro-total">
+          <span>Total a cobrar</span>
+          <strong id="cobro-total-monto">Q 0.00</strong>
+        </div>
+      </div>
+
+      <div class="cobro-columnas">
+        <div class="cobro-columna">
+          <h4 class="cobro-paso">1 · ¿Cómo se entrega?</h4>
+          <div class="entrega-toggle">
+            <button type="button" class="chip-entrega activo" data-tipo="mostrador">🏬 En tienda</button>
+            <button type="button" class="chip-entrega" data-tipo="domicilio">🛵 A domicilio</button>
+            <button type="button" class="chip-entrega oculto" data-tipo="pedidosya">🛍️ Pedidos Ya</button>
+          </div>
+
+          <div class="campo campo--compacto campo-cliente">
+            <label for="venta-cliente-select">👤 Cliente (opcional)</label>
+            <div class="fila-campo-mas-boton fila-campo-mas-boton--compacta">
+              <select id="venta-cliente-select" class="select-compacto">
+                <option value="">— Sin cliente —</option>
+              </select>
+              <button type="button" class="boton-mas-circular boton-mas-circular--chico" id="boton-nuevo-cliente-rapido" title="Agregar cliente nuevo" aria-label="Agregar cliente nuevo">+</button>
+            </div>
+            <small id="venta-cliente-telefono" class="venta-cliente-telefono oculto"></small>
+          </div>
+
+          <div id="pedidosya-campos" class="domicilio-campos oculto">
+            <div class="campo campo--compacto">
+              <label for="pedidosya-nombre">Nombre del cliente (Pedidos Ya)</label>
+              <input type="text" id="pedidosya-nombre" placeholder="Nombre que viene en el pedido" />
+            </div>
+            <p class="nota-pedidosya">Esta venta se cobra a la cuenta de Pedidos Ya (no entra como efectivo, tarjeta ni depósito).</p>
+          </div>
+
+          <div id="domicilio-campos" class="domicilio-campos oculto">
+            <div id="domicilio-cliente-info" class="domicilio-cliente-info oculto">
+              📇 Se usarán los datos de <strong id="domicilio-cliente-info-nombre"></strong>
+            </div>
+            <div id="domicilio-campos-cliente-manual">
+              <div class="campo campo--compacto">
+                <label for="domicilio-nombre">Nombre del cliente</label>
+                <input type="text" id="domicilio-nombre" placeholder="Nombre" />
+              </div>
+              <div class="campo campo--compacto">
+                <label for="domicilio-telefono">Teléfono</label>
+                <input type="tel" id="domicilio-telefono" placeholder="Ej. 5555-5555" inputmode="tel" />
+              </div>
+              <div class="campo campo--compacto">
+                <label for="domicilio-direccion">Dirección</label>
+                <input type="text" id="domicilio-direccion" placeholder="Dirección de entrega" />
+              </div>
+            </div>
+            <div class="campo campo--compacto">
+              <label for="domicilio-costo-envio">Costo de envío (Q, opcional)</label>
+              <input type="number" id="domicilio-costo-envio" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+            </div>
+            <div id="domicilio-extras-manual">
+              <div class="campo campo--compacto">
+                <label for="domicilio-telefono-alterno">Teléfono alterno (opcional)</label>
+                <input type="tel" id="domicilio-telefono-alterno" placeholder="Ej. 5555-5555" inputmode="tel" />
+              </div>
+              <div class="campo campo--compacto">
+                <label for="domicilio-notas">Referencia o nota (opcional)</label>
+                <textarea id="domicilio-notas" rows="2" placeholder="Ej. casa color celeste, portón negro"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cobro-columna">
+          <h4 class="cobro-paso" id="cobro-paso-pago">2 · ¿Cómo paga?</h4>
+          <div class="metodo-pago">
+            <button type="button" class="chip-pago" data-metodo="efectivo"><span aria-hidden="true">💵</span>Efectivo</button>
+            <button type="button" class="chip-pago" data-metodo="tarjeta"><span aria-hidden="true">💳</span>Tarjeta</button>
+            <button type="button" class="chip-pago" data-metodo="deposito"><span aria-hidden="true">🏦</span>Depósito</button>
+          </div>
+
+          <div id="campo-efectivo-recibido" class="campo campo--compacto oculto">
+            <label for="efectivo-recibido">¿Con cuánto paga?</label>
+            <div class="billetes-rapidos" id="billetes-rapidos">
+              <button type="button" class="chip-billete" data-monto="exacto">Exacto</button>
+              <button type="button" class="chip-billete" data-monto="20">Q20</button>
+              <button type="button" class="chip-billete" data-monto="50">Q50</button>
+              <button type="button" class="chip-billete" data-monto="100">Q100</button>
+              <button type="button" class="chip-billete" data-monto="200">Q200</button>
+            </div>
+            <input type="number" id="efectivo-recibido" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+            <div id="resultado-vuelto" class="resultado-vuelto oculto"></div>
+          </div>
+
+          <div id="campo-banco-pago" class="campo campo--compacto oculto">
+            <label for="venta-banco-select">🏦 Banco (opcional)</label>
+            <div class="fila-campo-mas-boton fila-campo-mas-boton--compacta">
+              <select id="venta-banco-select" class="select-compacto">
+                <option value="">— Sin especificar —</option>
+              </select>
+              <button type="button" class="boton-mas-circular boton-mas-circular--chico" id="boton-nuevo-banco" title="Agregar banco nuevo" aria-label="Agregar banco nuevo">+</button>
+            </div>
+          </div>
+
+          <div id="campo-cuenta-cliente" class="campo campo--compacto oculto">
+            <label for="venta-cuenta-cliente">No. de cuenta del cliente (opcional)</label>
+            <input type="text" id="venta-cuenta-cliente" inputmode="numeric" placeholder="Ej. 1234567890" />
+          </div>
+
+          <div id="campo-numero-transaccion" class="campo campo--compacto oculto">
+            <label for="venta-numero-transaccion">No. de transacción (opcional)</label>
+            <input type="text" id="venta-numero-transaccion" inputmode="numeric" placeholder="Ej. 123456" />
+          </div>
+        </div>
+      </div>
+
+      <div class="mensaje-error" id="venta-error" role="alert"></div>
+
+      <button type="button" class="boton boton-primario boton-confirmar" id="boton-confirmar-venta">
+        ✅ Confirmar venta
+      </button>
+    </div>
+  </div>
+
+  <!-- Extra / ajuste de precio por línea del carrito -->
+  <div class="fondo-modal oculto" id="fondo-extra-linea">
+    <div class="tarjeta-modal tarjeta-extra-linea">
+      <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-extra-linea-x" aria-label="Cerrar">✕</button>
+      <h3 id="extra-linea-titulo">Ajustar línea</h3>
+      <div class="campo campo--compacto oculto" id="campo-extra-unidades">
+        <label for="extra-linea-unidades">¿A cuántas unidades aplica?</label>
+        <input type="number" id="extra-linea-unidades" min="1" step="1" inputmode="numeric" />
+        <small id="extra-linea-unidades-ayuda" class="venta-cliente-telefono"></small>
+      </div>
+      <div class="campo campo--compacto">
+        <label for="extra-linea-monto">Cargo extra por unidad (Q)</label>
+        <input type="number" id="extra-linea-monto" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+      </div>
+      <div class="campo campo--compacto">
+        <label for="extra-linea-nota">Nota (opcional)</label>
+        <input type="text" id="extra-linea-nota" placeholder="Ej. mancha difícil" />
+      </div>
+      <div class="modal-acciones">
+        <button type="button" class="boton boton-secundario" id="boton-cancelar-extra-linea">Cancelar</button>
+        <button type="button" class="boton boton-primario" id="boton-guardar-extra-linea">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recibo -->
+  <div class="fondo-modal oculto" id="fondo-recibo">
+    <div class="tarjeta-modal tarjeta-recibo">
+      <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-recibo-x" aria-label="Cerrar">✕</button>
+      <div class="recibo-exito" aria-hidden="true">🎉</div>
+      <div id="recibo-contenido" class="recibo-contenido"></div>
+
+      <canvas id="recibo-canvas" style="display:none;"></canvas>
+
+      <div class="modal-acciones">
+        <button type="button" class="boton boton-secundario" id="boton-imprimir-directo">🖨️ Imprimir</button>
+        <button type="button" class="boton boton-secundario" id="boton-compartir-recibo">📤 Compartir</button>
+      </div>
+      <button type="button" class="boton boton-primario" id="boton-nueva-venta">Nueva venta</button>
+
+      <a id="enlace-descarga-recibo" class="enlace-descarga oculto" download="recibo.png">
+        Descargar imagen del recibo
+      </a>
+    </div>
+  </div>
+
+  <!-- Nuevo cliente rápido -->
+  <div class="fondo-modal oculto" id="fondo-nuevo-cliente">
+    <div class="tarjeta-modal">
+      <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-nuevo-cliente-x" aria-label="Cerrar">✕</button>
+      <h3>Nuevo cliente</h3>
+
+      <div class="mensaje-error" id="error-nuevo-cliente"></div>
+
+      <div class="campo">
+        <label for="nuevo-cliente-nombre">Nombre</label>
+        <input type="text" id="nuevo-cliente-nombre" required />
+      </div>
+
+      <div class="campo">
+        <label for="nuevo-cliente-telefono">Teléfono</label>
+        <input type="tel" id="nuevo-cliente-telefono" inputmode="tel" />
+      </div>
+
+      <div class="campo">
+        <label for="nuevo-cliente-direccion">Dirección (opcional)</label>
+        <input type="text" id="nuevo-cliente-direccion" placeholder="Dirección de entrega" />
+      </div>
+
+      <div class="modal-acciones">
+        <button type="button" class="boton boton-secundario" id="boton-cancelar-nuevo-cliente">Cancelar</button>
+        <button type="button" class="boton boton-primario" id="boton-guardar-nuevo-cliente">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="../js/sha256.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/shell.js"></script>
+  <script src="../js/pin.js"></script>
+  <script src="../js/impresora-ble.js"></script>
+  <script src="../js/venta.js"></script>
+  <script src="../js/aviso-respaldo.js"></script>
+  <script src="../js/registrar-sw.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Pedidos - Lavandería Nueva Era</title>
+
+  <link rel="manifest" href="../manifest.json" />
+  <meta name="theme-color" content="#0a6cb8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Lavandería Nueva Era" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
+
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-header__izquierda">
+        <img src="../icons/logo.png" alt="Lavandería Nueva Era" class="logo-imagen--header" />
+        <h1 class="app-header__titulo">Lavandería Nueva Era</h1>
+      </div>
+
+      <nav class="app-nav" aria-label="Secciones">
+        <a href="venta.html"><span class="tab-ico" aria-hidden="true">🛒</span><span class="tab-txt">Vender</span></a>
+        <a href="pedidos.html" class="activo" aria-current="page"><span class="tab-ico" aria-hidden="true">📋</span><span class="tab-txt">Pedidos</span></a>
+        <a href="caja.html"><span class="tab-ico" aria-hidden="true">💵</span><span class="tab-txt">Caja</span></a>
+        <a href="productos.html"><span class="tab-ico" aria-hidden="true">🧺</span><span class="tab-txt">Productos</span></a>
+        <a href="clientes.html"><span class="tab-ico" aria-hidden="true">👤</span><span class="tab-txt">Clientes</span></a>
+        <a href="reportes.html" id="nav-reportes"><span class="tab-ico" aria-hidden="true">📊</span><span class="tab-txt">Reportes</span></a>
+        <a href="inicio.html"><span class="tab-ico" aria-hidden="true">🏠</span><span class="tab-txt">Inicio</span></a>
+        <a href="respaldo.html" id="nav-respaldo"><span class="tab-ico" aria-hidden="true">☁️</span><span class="tab-txt">Respaldo</span></a>
+        <a href="usuarios.html" id="nav-usuarios"><span class="tab-ico" aria-hidden="true">⚙️</span><span class="tab-txt">Usuarios</span></a>
+      </nav>
+
+      <div class="app-header__derecha">
+        <span class="app-header__usuario" id="nombre-usuario-activo"></span>
+        <button class="boton-salir" id="boton-salir" type="button">🔒 Cerrar sesión</button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <div class="app-main__header">
+        <h2>Pedidos</h2>
+        <a href="venta.html" class="boton boton-primario boton-ancho-auto">+ Nuevo pedido</a>
+      </div>
+      <div id="pedidos-estados" class="pedidos-estados" role="tablist" aria-label="Estado"></div>
+      <input type="search" id="buscador-pedidos" class="buscador-productos" placeholder="Buscar por # de recibo o cliente..." />
+      <div id="lista-pedidos" class="pedidos-grid"></div>
+      <div id="estado-vacio" class="estado-vacio oculto">
+        <span class="icono">🧺</span>
+        <p>No hay pedidos en este estado.</p>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="../js/sha256.js"></script>
+  <script src="../js/db.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/shell.js"></script>
+  <script src="../js/pedidos.js"></script>
+  <script src="../js/registrar-sw.js"></script>
+</body>
+</html>
