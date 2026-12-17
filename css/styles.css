@@ -2940,3 +2940,14 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .acceso .campo label { font-size: 14px; margin-bottom: 4px; }
 .acceso .campo input { min-height: 50px; margin: 0; }
 .acceso__boton { min-height: 56px; }
+
+/* ---------- Docena / media docena / pieza ---------- */
+.tarjeta-unidades { display: flex; gap: 6px; padding: 0 10px 8px; }
+.chip-unidad { flex: 1; min-height: 40px; border: 2px solid transparent; border-radius: 12px; background: rgba(255,255,255,.7); color: var(--cat-fuerte); font-size: 14px; font-weight: 800; cursor: pointer; }
+.chip-unidad.activo { background: var(--cat-fuerte); color: #fff; }
+.armador-presentaciones { display: flex; gap: 10px; }
+.armador-presentaciones .chip-opcion--servicio { min-height: 60px; justify-content: center; }
+.check-docena { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.35; }
+.check-docena input { width: 24px; height: 24px; flex-shrink: 0; margin: 0; }
+.campo-doble { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ayuda-campo { grid-column: 1 / -1; margin: 0 0 8px; font-size: 13px; color: var(--color-texto-suave); }

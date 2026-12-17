@@ -26,6 +26,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const campoNombre = document.getElementById('producto-nombre');
   const campoPrecio = document.getElementById('producto-precio');
   const campoPrecioSecado = document.getElementById('producto-precio-secado');
+  const campoPorDocena = document.getElementById('producto-por-docena');
+  const camposPieza = document.getElementById('campos-pieza');
+  const campoPiezaLavado = document.getElementById('producto-pieza-lavado');
+  const campoPiezaSecado = document.getElementById('producto-pieza-secado');
+  campoPorDocena.addEventListener('change', () => camposPieza.classList.toggle('oculto', !campoPorDocena.checked));
+  const numOpcional = (el) => (el.value === '' || isNaN(parseFloat(el.value)) ? undefined : Math.max(0, parseFloat(el.value)));
   const campoCategoria = document.getElementById('producto-categoria');
   const campoCategoriaSelect = document.getElementById('producto-categoria-select');
   const botonNuevaCategoria = document.getElementById('boton-nueva-categoria');
@@ -182,6 +188,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         producto.nombre = nombre;
         producto.precio = precio;
         producto.precioSecado = precioSecado;
+        producto.porDocena = campoPorDocena.checked;
+        if (producto.porDocena) {
+          producto.precioPieza = numOpcional(campoPiezaLavado);
+          producto.precioPiezaSecado = numOpcional(campoPiezaSecado);
+        } else {
+          delete producto.precioPieza;
+          delete producto.precioPiezaSecado;
+        }
         producto.categoria = categoria || '';
         delete producto.imagenBlob;
         if (blobFotoSeleccionada) {
@@ -193,6 +207,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           nombre,
           precio,
           precioSecado,
+          ...(campoPorDocena.checked ? { porDocena: true, precioPieza: numOpcional(campoPiezaLavado), precioPiezaSecado: numOpcional(campoPiezaSecado) } : {}),
           categoria: categoria || '',
           activo: true,
           creadoEn: Date.now(),
@@ -230,6 +245,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       campoNombre.value = producto.nombre;
       campoPrecio.value = producto.precio;
       campoPrecioSecado.value = producto.precioSecado == null ? producto.precio : producto.precioSecado;
+      campoPorDocena.checked = !!producto.porDocena;
+      campoPiezaLavado.value = producto.precioPieza == null ? '' : producto.precioPieza;
+      campoPiezaSecado.value = producto.precioPiezaSecado == null ? '' : producto.precioPiezaSecado;
+      camposPieza.classList.toggle('oculto', !producto.porDocena);
 
       if (producto.imagenBlob) {
         blobFotoSeleccionada = producto.imagenBlob;
@@ -382,7 +401,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="tarjeta-producto__info">
           <p class="tarjeta-producto__nombre">${escaparHtml(producto.nombre)}</p>
           ${producto.categoria ? `<span class="tarjeta-producto__categoria">${escaparHtml(producto.categoria)}</span>` : ''}
-          <span class="tarjeta-producto__precio">💧 ${formatearPrecio(producto.precio)} · 🌬️ ${formatearPrecio(producto.precioSecado == null ? producto.precio : producto.precioSecado)}</span>
+          <span class="tarjeta-producto__precio">${producto.porDocena ? 'Docena · ' : ''}💧 ${formatearPrecio(producto.precio)} · 🌬️ ${formatearPrecio(producto.precioSecado == null ? producto.precio : producto.precioSecado)}</span>
         </div>
         <div class="tarjeta-producto__acciones">
           <button class="boton-icono boton-editar" title="Editar">✏️</button>

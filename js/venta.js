@@ -320,11 +320,28 @@ document.addEventListener('DOMContentLoaded', async () => {
   ];
   function precioLavado(p) { return Number(p.precio) || 0; }
   function precioSecado(p) { return p.precioSecado == null || p.precioSecado === '' ? precioLavado(p) : Number(p.precioSecado) || 0; }
-  function precioServicio(p, clave) {
-    if (clave === 'lavado') return precioLavado(p);
-    if (clave === 'secado') return precioSecado(p);
-    return precioLavado(p) + precioSecado(p);
+  // Ropa que se cobra por docena: se puede vender docena, media docena o por pieza.
+  const PRESENTACIONES = [
+    { clave: 'docena', nombre: 'Docena', corto: 'Docena' },
+    { clave: 'media', nombre: 'Media docena', corto: '½ docena' },
+    { clave: 'pieza', nombre: 'Por pieza', corto: 'Pieza' },
+  ];
+  const presentacionTarjeta = new Map(); // productoId -> clave elegida en la tarjeta
+  function presentacionDe(p) { return p.porDocena ? presentacionTarjeta.get(p.id) || 'docena' : 'docena'; }
+  function redondear(n) { return Math.round(n * 100) / 100; }
+  function precioPieza(p, servicio) {
+    const lav = p.precioPieza == null || p.precioPieza === '' ? redondear(precioLavado(p) / 6) : Number(p.precioPieza) || 0;
+    if (servicio === 'lavado') return lav;
+    const sec = p.precioPiezaSecado == null || p.precioPiezaSecado === '' ? (p.precioPieza == null || p.precioPieza === '' ? redondear(precioSecado(p) / 6) : lav) : Number(p.precioPiezaSecado) || 0;
+    return servicio === 'secado' ? sec : lav + sec;
   }
+  function precioServicio(p, clave, pres = 'docena') {
+    const base = clave === 'lavado' ? precioLavado(p) : clave === 'secado' ? precioSecado(p) : precioLavado(p) + precioSecado(p);
+    if (!p.porDocena || pres === 'docena') return base;
+    if (pres === 'media') return redondear(base / 2);
+    return precioPieza(p, clave);
+  }
+  function presentacionPorClave(clave) { return PRESENTACIONES.find((x) => x.clave === clave) || PRESENTACIONES[0]; }
   function servicioPorClave(clave) { return SERVICIOS.find((s) => s.clave === clave) || SERVICIOS[0]; }
 
   // ---------- Menú: categorías con color, emoji y opciones del armador ----------
@@ -409,24 +426,41 @@ document.addEventListener('DOMContentLoaded', async () => {
           <span class="tarjeta-venta-producto__emoji" aria-hidden="true">${info.emoji}</span>
           <span class="tarjeta-venta-producto__nombre">${escaparHtml(producto.nombre)}</span>
         </button>
+        ${producto.porDocena ? `<div class="tarjeta-unidades" role="group" aria-label="Cantidad de ropa">
+          ${PRESENTACIONES.map((pr) => `<button type="button" class="chip-unidad" data-presentacion="${pr.clave}">${pr.corto}</button>`).join('')}
+        </div>` : ''}
         <div class="tarjeta-servicios">
           ${SERVICIOS.filter((sv) => sv.clave !== 'ambos').map((sv) => `
             <button type="button" class="boton-servicio boton-servicio--${sv.clave}" data-servicio="${sv.clave}">
               <span class="boton-servicio__ico" aria-hidden="true">${sv.emoji}</span>
               <span class="boton-servicio__txt">${sv.corto}</span>
-              <strong>${formatearMoneda(precioServicio(producto, sv.clave))}</strong>
+              <strong></strong>
             </button>`).join('')}
           <button type="button" class="boton-servicio boton-servicio--ambos" data-servicio="ambos">
             <span class="boton-servicio__ico" aria-hidden="true">✨</span>
             <span class="boton-servicio__txt">Lavar y secar</span>
-            <strong>${formatearMoneda(precioServicio(producto, 'ambos'))}</strong>
+            <strong></strong>
           </button>
         </div>
         <span class="tarjeta-venta-producto__badge oculto" aria-hidden="true"></span>
       `;
+      const pintarTarjeta = () => {
+        const pres = presentacionDe(producto);
+        tarjeta.querySelectorAll('.boton-servicio').forEach((b) => {
+          b.querySelector('strong').textContent = formatearMoneda(precioServicio(producto, b.dataset.servicio, pres));
+        });
+        tarjeta.querySelectorAll('.chip-unidad').forEach((c) => c.classList.toggle('activo', c.dataset.presentacion === pres));
+      };
+      tarjeta.querySelectorAll('.chip-unidad').forEach((c) =>
+        c.addEventListener('click', () => {
+          presentacionTarjeta.set(producto.id, c.dataset.presentacion);
+          pintarTarjeta();
+        })
+      );
+      pintarTarjeta();
       tarjeta.querySelector('.tarjeta-venta-producto__principal').addEventListener('click', () => abrirArmador(producto));
       tarjeta.querySelectorAll('.boton-servicio').forEach((b) =>
-        b.addEventListener('click', () => agregarAlCarrito(producto, { servicio: b.dataset.servicio }))
+        b.addEventListener('click', () => agregarAlCarrito(producto, { servicio: b.dataset.servicio, presentacion: presentacionDe(producto) }))
       );
       grillaEl.appendChild(tarjeta);
     });
@@ -468,10 +502,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Las líneas iguales (mismo producto, mismo extra y misma nota) se suman;
   // una línea armada distinta queda aparte.
   let lineaRecienAgregada = null;
-  function agregarAlCarrito(producto, { servicio = 'ambos', extra = 0, nota = '', cantidad = 1 } = {}) {
+  function agregarAlCarrito(producto, { servicio = 'ambos', presentacion = 'docena', extra = 0, nota = '', cantidad = 1 } = {}) {
     const sv = servicioPorClave(servicio);
-    const nombreLinea = `${producto.nombre} · ${sv.nombre}`;
-    const precioLinea = precioServicio(producto, sv.clave);
+    const pr = presentacionPorClave(presentacion);
+    const nombreLinea = producto.porDocena ? `${producto.nombre} (${pr.nombre.toLowerCase()}) · ${sv.nombre}` : `${producto.nombre} · ${sv.nombre}`;
+    const precioLinea = precioServicio(producto, sv.clave, pr.clave);
     const linea = carrito.find(
       (l) => l.productoId === producto.id && l.nombre === nombreLinea && (l.extra || 0) === extra && (l.nota || '') === nota
     );
@@ -509,21 +544,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function abrirArmador(producto) {
     const info = infoCategoria(producto.categoria);
-    armado = { producto, info, servicio: 'ambos', notas: new Set(), cantidad: 1 };
+    armado = { producto, info, servicio: 'ambos', presentacion: presentacionDe(producto), notas: new Set(), cantidad: 1 };
     armadorFotoEl.innerHTML = `<span>${info.emoji}</span>`;
     armadorFotoEl.className = `armador-foto armador-foto--${info.color}`;
     armadorNombreEl.textContent = producto.nombre;
     armadorPrecioBaseEl.textContent = '';
     armadorNotaEl.value = '';
 
-    armadorGruposEl.innerHTML = '<div class="armador-grupo"><h4>¿Qué servicio?</h4><div class="armador-opciones armador-opciones--uno armador-servicios"></div></div>';
+    armadorGruposEl.innerHTML = (producto.porDocena ? '<div class="armador-grupo"><h4>¿Cuánta ropa?</h4><div class="armador-opciones armador-opciones--uno armador-presentaciones"></div></div>' : '') + '<div class="armador-grupo"><h4>¿Qué servicio?</h4><div class="armador-opciones armador-opciones--uno armador-servicios"></div></div>';
+    const contPres = armadorGruposEl.querySelector('.armador-presentaciones');
+    if (contPres) {
+      PRESENTACIONES.forEach((pr) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip-opcion chip-opcion--servicio';
+        b.dataset.presentacion = pr.clave;
+        b.innerHTML = `<span>${pr.nombre}</span>`;
+        b.addEventListener('click', () => { armado.presentacion = pr.clave; pintarArmador(); });
+        contPres.appendChild(b);
+      });
+    }
     const cont = armadorGruposEl.querySelector('.armador-servicios');
     SERVICIOS.forEach((sv) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip-opcion chip-opcion--servicio';
       b.dataset.servicio = sv.clave;
-      b.innerHTML = `<span class="chip-opcion__emoji" aria-hidden="true">${sv.emoji}</span><span>${sv.nombre}</span><small>${formatearMoneda(precioServicio(producto, sv.clave))}</small>`;
+      b.innerHTML = `<span class="chip-opcion__emoji" aria-hidden="true">${sv.emoji}</span><span>${sv.nombre}</span><small></small>`;
       b.addEventListener('click', () => {
         armado.servicio = sv.clave;
         pintarArmador();
@@ -557,7 +604,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function pintarArmador() {
     armadorGruposEl.querySelectorAll('.chip-opcion').forEach((b) => {
-      const activo = b.dataset.servicio === armado.servicio;
+      const activo = b.dataset.presentacion ? b.dataset.presentacion === armado.presentacion : b.dataset.servicio === armado.servicio;
+      if (b.dataset.servicio) b.querySelector('small').textContent = formatearMoneda(precioServicio(armado.producto, b.dataset.servicio, armado.presentacion));
       b.classList.toggle('activo', activo);
       b.setAttribute('aria-pressed', String(activo));
     });
@@ -567,7 +615,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       b.setAttribute('aria-pressed', String(activo));
     });
     armadorCantidadEl.textContent = String(armado.cantidad);
-    armadorAgregarEl.textContent = `Agregar · ${formatearMoneda(precioServicio(armado.producto, armado.servicio) * armado.cantidad)}`;
+    armadorAgregarEl.textContent = `Agregar · ${formatearMoneda(precioServicio(armado.producto, armado.servicio, armado.presentacion) * armado.cantidad)}`;
   }
 
   function cerrarArmador() {
@@ -587,7 +635,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   armadorAgregarEl.addEventListener('click', () => {
     if (!armado) return;
     const { extra, nota } = calcularArmado();
-    agregarAlCarrito(armado.producto, { servicio: armado.servicio, extra, nota, cantidad: armado.cantidad });
+    agregarAlCarrito(armado.producto, { servicio: armado.servicio, presentacion: armado.presentacion, extra, nota, cantidad: armado.cantidad });
     cerrarArmador();
   });
   document.getElementById('boton-cerrar-armador').addEventListener('click', cerrarArmador);

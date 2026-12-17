@@ -5,12 +5,13 @@
  * Precios de la lista de la lavandería (editables en Productos).
  */
 const Inicial = (() => {
-  // [nombre, categoría, precio lavado, precio secado]
+  // [nombre, categoría, precio lavado, precio secado, extras]
+  // Ropa: el precio es por DOCENA; media docena = la mitad; por pieza = precioPieza.
   const CATALOGO = [
-    ['Ropa mixta', 'Ropa', 30, 30],
-    ['Camisas', 'Ropa', 20, 20],
-    ['Pantalones', 'Ropa', 30, 30],
-    ['Ropa blanca', 'Ropa', 30, 30],
+    ['Ropa mixta', 'Ropa', 30, 30, { porDocena: true, precioPieza: 5, precioPiezaSecado: 5 }],
+    ['Camisas', 'Ropa', 20, 20, { porDocena: true, precioPieza: 3.5, precioPiezaSecado: 3.5 }],
+    ['Pantalones', 'Ropa', 30, 30, { porDocena: true, precioPieza: 5, precioPiezaSecado: 5 }],
+    ['Ropa blanca', 'Ropa', 30, 30, { porDocena: true, precioPieza: 5, precioPiezaSecado: 5 }],
     ['Manteles', 'Ropa', 5, 5],
     ['Mantel grande', 'Ropa', 10, 10],
     ['Toallas', 'Ropa', 5, 5],
@@ -26,10 +27,6 @@ const Inicial = (() => {
     ['Cubrecama Matrimonial', 'Ropa de cama', 10, 10],
     ['Cubrecama Individual', 'Ropa de cama', 5, 5],
     ['Par de zapatos', 'Zapatos', 10, 10],
-    ['1 pieza', 'Zapatos', 5, 5],
-    ['2 piezas', 'Zapatos', 10, 10],
-    ['4 piezas', 'Zapatos', 10, 10],
-    ['Media docena', 'Zapatos', 15, 15],
   ];
 
   const NEGOCIO = {
@@ -41,8 +38,8 @@ const Inicial = (() => {
   async function sembrar() {
     if ((await DB.contar(DB.STORES.PRODUCTOS)) === 0) {
       const ahora = Date.now();
-      for (const [nombre, categoria, precio, precioSecado] of CATALOGO) {
-        await DB.agregar(DB.STORES.PRODUCTOS, { nombre, categoria, precio, precioSecado, activo: true, creadoEn: ahora });
+      for (const [nombre, categoria, precio, precioSecado, extra] of CATALOGO) {
+        await DB.agregar(DB.STORES.PRODUCTOS, { nombre, categoria, precio, precioSecado, ...(extra || {}), activo: true, creadoEn: ahora });
       }
     }
     if (!(await DB.obtenerPorId(DB.STORES.AJUSTES, 1))) {
