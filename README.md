@@ -1,0 +1,51 @@
+# Lavandería Nueva Era — control de ventas y pedidos
+
+App web instalable (PWA) que funciona **sin internet**. Todo se guarda en el
+navegador de la tablet (IndexedDB). Sin servidor, sin frameworks, sin paso de build.
+
+## Estructura
+
+| Carpeta / archivo | Qué hace |
+|---|---|
+| `index.html` + `js/app.js` | Primer arranque (crear administración), inicio de sesión |
+| `pages/*.html` | Una página por sección. Solo HTML; el menú se genera en `js/shell.js` |
+| `js/<seccion>.js` | Lógica de cada página (`venta.js`, `pedidos.js`, `caja.js`, …) |
+| `js/db.js` | **Único** lugar del esquema de IndexedDB y de las consultas |
+| `js/auth.js` | Usuarios, contraseñas (hash + sal), sesión, permisos |
+| `js/shell.js` | Menú, cerrar sesión, protección anti doble toque (todas las páginas) |
+| `js/datos-iniciales.js` | Lista de precios que se carga una vez al crear la cuenta |
+| `sw.js`, `js/registrar-sw.js` | Modo sin internet |
+| `css/styles.css` | Estilos (las reglas más abajo en el archivo sobrescriben a las de arriba) |
+
+## Cómo publicar una versión nueva
+
+1. Sube `VERSION_SW` en `js/registrar-sw.js` (es la **única** fuente: `sw.js` toma
+   de ahí el nombre de su caché).
+2. Si agregaste un archivo `.js`/`.html`, añádelo a `ARCHIVOS_ESTATICOS` en `sw.js`.
+3. `git push` (GitHub Pages publica solo). La tablet se actualiza al abrir con internet.
+
+## Reglas para que siga rápida con años de datos
+
+- **Nunca** `DB.obtenerTodos()` sobre `ventas`, `detalle_venta` ni `gastos`.
+  Usa los índices: `obtenerRangoIndice` (por fecha), `obtenerPorIndice`
+  (`cajaId`, `estado`, `clienteId`, `ventaId`…), `ultimosPorIndice` (lo más
+  reciente) y `contarPorIndice`. `obtenerTodos` solo para tablas chicas
+  (productos, clientes, usuarios, bancos).
+- Listas largas: paginar (de 24–50 en 50) con "Ver más"; pedir el detalle solo
+  de lo que se muestra.
+- Un campo nuevo por el que se vaya a buscar en `ventas` necesita su índice:
+  súbelo en `DB_VERSION` y agrégalo en `onupgradeneeded` de `db.js` (se crea
+  también en bases ya existentes).
+- Las claves booleanas no se pueden indexar en IndexedDB (por eso `cerrada` se filtra en memoria).
+
+## Cómo agregar una sección
+
+1. Crea `pages/<nombre>.html` (copia una existente; deja `<nav ... data-activa="<nombre>">` vacío) y `js/<nombre>.js`.
+2. Agrégala a `PESTANAS` en `js/shell.js` y a `ARCHIVOS_ESTATICOS` en `sw.js`.
+
+## Datos y modelo (resumen)
+
+- `productos`: `precio` = lavado, `precioSecado`; `porDocena` + `precioPieza`/`precioPiezaSecado` para ropa por docena (media docena = mitad).
+- `ventas`: `estado` (`recibido → lavando → secando → listo → entregado`), `cajaId`, `clienteId`, `clienteNombre`. Sin `estado` = entregado (datos viejos).
+- Cada línea de venta guarda el nombre completo (`Camisas (media docena) · Lavado`) y el precio de ese momento, así cambiar precios no altera el historial.
+- Respaldo: pantalla *Respaldo* exporta/importa todo en un JSON. Los datos viven solo en esa tablet: hacer respaldo seguido.

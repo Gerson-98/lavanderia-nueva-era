@@ -54,8 +54,8 @@ async function cargarResumenHoy(incluirVentas) {
   fechaEl.textContent = fechaTexto.charAt(0).toUpperCase() + fechaTexto.slice(1);
 
   try {
-    const todasLasCajas = await DB.obtenerTodos(DB.STORES.CAJAS);
-    const hayAbierta = todasLasCajas.some((c) => !c.cerrada);
+    const cajasRecientes = await DB.ultimosPorIndice(DB.STORES.CAJAS, 'fechaApertura', 5);
+    const hayAbierta = cajasRecientes.some((c) => !c.cerrada);
     const estadoCajaEl = document.getElementById('resumen-estado-caja');
     estadoCajaEl.textContent = hayAbierta ? '🟢 Abierta' : '🔒 Cerrada';
     estadoCajaEl.classList.toggle('resumen-hoy-inicio__valor--ok', hayAbierta);
@@ -68,10 +68,8 @@ async function cargarResumenHoy(incluirVentas) {
     const finHoy = new Date();
     finHoy.setHours(23, 59, 59, 999);
 
-    const todasLasVentas = await DB.obtenerTodos(DB.STORES.VENTAS);
-    const ventasHoy = todasLasVentas.filter(
-      (v) => !v.cancelada && v.fecha >= inicioHoy.getTime() && v.fecha <= finHoy.getTime()
-    );
+    const ventasHoy = (await DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', inicioHoy.getTime(), finHoy.getTime()))
+      .filter((v) => !v.cancelada);
     const totalHoy = ventasHoy.reduce((acc, v) => acc + (v.total || 0), 0);
     document.getElementById('resumen-ventas-hoy').textContent = formatearMoneda(totalHoy);
   } catch (err) {

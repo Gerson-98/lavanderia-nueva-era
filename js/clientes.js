@@ -252,12 +252,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     contenidoHistorialCliente.innerHTML = '<p>Cargando...</p>';
     fondoHistorialCliente.classList.remove('oculto');
 
-    const todasLasVentas = await DB.obtenerTodos(DB.STORES.VENTAS);
+    const ventasDelCliente = await DB.obtenerPorIndice(DB.STORES.VENTAS, 'clienteId', cliente.id);
     // Los registros nuevos guardan clienteId; como red de seguridad, también
     // se incluyen ventas viejas que solo tengan el nombre coincidente.
-    const ventasCliente = todasLasVentas
-      .filter((v) => v.clienteId === cliente.id || (!v.clienteId && v.clienteNombre === cliente.nombre))
-      .sort((a, b) => b.fecha - a.fecha);
+    const ventasCliente = ventasDelCliente.sort((a, b) => b.fecha - a.fecha);
 
     if (ventasCliente.length === 0) {
       contenidoHistorialCliente.innerHTML = `

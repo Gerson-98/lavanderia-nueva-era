@@ -592,6 +592,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function refrescarVistaFiltrada() {
+    await asegurarVentasCargadas();
+    actualizarTarjetasResumen();
+    actualizarResumenMetodosPago();
     actualizarTituloPeriodoTabla();
     await renderizarTabla();
   }
@@ -650,7 +653,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     refrescarVistaFiltrada();
   });
 
-  function inicializarControlesDeFiltro() {
+  async function inicializarControlesDeFiltro() {
     const hoy = new Date();
     const isoHoy = hoy.toISOString ? new Date(hoy.getTime() - hoy.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '';
 
@@ -671,7 +674,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Años con al menos una venta registrada, más el año actual real.
     const anioActualReal = new Date().getFullYear();
     const anios = new Set([anioActualReal]);
-    todasLasVentas.forEach((v) => anios.add(new Date(v.fecha).getFullYear()));
+    // Años con ventas: basta mirar la primera y la última (índice de fecha).
+    const primera = await DB.primeraClaveDeIndice(DB.STORES.VENTAS, 'fecha');
+    const ultima = await DB.ultimaClaveDeIndice(DB.STORES.VENTAS, 'fecha');
+    if (primera != null && ultima != null) {
+      for (let y = new Date(primera).getFullYear(); y <= new Date(ultima).getFullYear(); y += 1) anios.add(y);
+    }
     const aniosOrdenados = Array.from(anios).sort((a, b) => b - a);
 
     selectFiltroAnio.innerHTML = '';
@@ -686,19 +694,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     mostrarControlDeFiltro();
   }
 
-  async function cargarDatos() {
-    todasLasVentas = await DB.obtenerTodos(DB.STORES.VENTAS);
+  // Rendimiento: solo se leen las ventas del rango que hace falta (las
+  // tarjetas Hoy/Semana/Mes + el período elegido en el filtro), por el índice
+  // de fecha. Al cambiar el filtro a otro período se vuelve a leer ese rango.
+  let rangoCargado = null;
+  async function asegurarVentasCargadas() {
+    const r = obtenerRangoFiltroActual();
+    const desde = Math.min(inicioDeMes().getTime(), inicioDeSemana().getTime(), r.inicio.getTime());
+    const hasta = Math.max(finDeMes().getTime(), finDeSemana().getTime(), r.fin.getTime());
+    if (rangoCargado && desde >= rangoCargado.desde && hasta <= rangoCargado.hasta) return;
+    todasLasVentas = await DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', desde, hasta);
     ventasActivas = todasLasVentas.filter((v) => !v.cancelada);
+    rangoCargado = { desde, hasta };
+  }
+
+  async function cargarDatos() {
     try {
       const clientes = await DB.obtenerTodos(DB.STORES.CLIENTES);
       mapaClientes = new Map(clientes.map((c) => [c.id, c.nombre]));
     } catch (err) {
       mapaClientes = new Map();
     }
+    await inicializarControlesDeFiltro();
+    await asegurarVentasCargadas();
     actualizarTarjetasResumen();
     actualizarResumenMetodosPago();
-
-    inicializarControlesDeFiltro();
     actualizarTituloPeriodoTabla();
 
     await renderizarTabla();

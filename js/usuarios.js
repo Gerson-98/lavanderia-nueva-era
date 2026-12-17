@@ -387,13 +387,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   async function eliminarVendedor(vendedor) {
-    const [ventas, cajas, gastos] = await Promise.all([
-      DB.obtenerTodos(DB.STORES.VENTAS),
+    const [ventasDelUsuario, cajas, gastos] = await Promise.all([
+      DB.contarPorIndice(DB.STORES.VENTAS, 'usuarioId', vendedor.id),
       DB.obtenerTodos(DB.STORES.CAJAS),
       DB.obtenerTodos(DB.STORES.GASTOS),
     ]);
     const tieneHistorial =
-      ventas.some((v) => v.usuarioId === vendedor.id) ||
+      ventasDelUsuario > 0 ||
       cajas.some((c) => c.usuarioId === vendedor.id || c.usuarioCierreId === vendedor.id) ||
       gastos.some((g) => g.usuarioId === vendedor.id);
 

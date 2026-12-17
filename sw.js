@@ -1,4 +1,7 @@
-const CACHE_NAME = 'lavanderia-v6';
+// La versión viene de la URL de registro (?v=...), que se define UNA sola vez en
+// js/registrar-sw.js (VERSION_SW). Subir ese número publica una versión nueva.
+const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
+const CACHE_NAME = `lavanderia-${VERSION}`;
 
 const ARCHIVOS_ESTATICOS = [
   './',

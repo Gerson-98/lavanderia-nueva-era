@@ -19,8 +19,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ---------- Candado de caja: no se puede vender sin una caja abierta ----------
   // Nota: 'cerrada' es booleano y los índices de IndexedDB no aceptan
   // booleanos como clave de búsqueda (DataError) — se filtra en memoria.
-  const todasLasCajas = await DB.obtenerTodos(DB.STORES.CAJAS);
-  const cajasAbiertas = todasLasCajas.filter((c) => !c.cerrada);
+  const cajasRecientes = await DB.ultimosPorIndice(DB.STORES.CAJAS, 'fechaApertura', 5);
+  const cajasAbiertas = cajasRecientes.filter((c) => !c.cerrada);
   const cajaActiva = cajasAbiertas.length
     ? cajasAbiertas.sort((a, b) => b.fechaApertura - a.fechaApertura)[0]
     : null;

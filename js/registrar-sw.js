@@ -1,11 +1,12 @@
-// IMPORTANTE: subir este número cada vez que se publique una nueva versión,
-// junto con CACHE_NAME en sw.js. Safari a veces sirve sw.js desde su caché
+// IMPORTANTE: subir este número cada vez que se publique una nueva versión.
+// Es la ÚNICA fuente de la versión: sw.js la lee de la URL de registro y de ahí
+// sale el nombre de su caché. Safari a veces sirve sw.js desde su caché
 // HTTP interno aunque el archivo cambió, ignorando la revisión automática
 // de actualizaciones del Service Worker; al cambiar este número, la URL de
 // registro es literalmente distinta y Safari se ve obligado a pedirla de
 // la red sí o sí, sin necesidad de borrar datos del sitio (lo cual borraría
 // también la base de datos completa: productos, ventas, cajas, usuarios).
-const VERSION_SW = 'v6';
+const VERSION_SW = 'v7';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'LavanderiaDB';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 const STORES = {
   USUARIOS: 'usuarios',
@@ -120,6 +120,14 @@ function abrirDB() {
         // { id: 1, telefonoNegocio, direccionNegocio }
         db.createObjectStore(STORES.AJUSTES, { keyPath: 'id' });
       }
+
+      // v7: índices para NO leer todas las ventas en cada pantalla (la app
+      // acumula años de datos). Se agregan también a bases ya existentes.
+      const tx = event.target.transaction;
+      const ventasStore = tx.objectStore(STORES.VENTAS);
+      ['cajaId', 'estado', 'clienteId', 'usuarioId'].forEach((campo) => {
+        if (!ventasStore.indexNames.contains(campo)) ventasStore.createIndex(campo, campo, { unique: false });
+      });
     };
 
     request.onsuccess = (event) => {
@@ -231,6 +239,17 @@ const DB = {
     });
   },
 
+  // Menor clave de un índice (o null si el store está vacío).
+  primeraClaveDeIndice(storeName, indexName) {
+    return abrirDB().then((db) => {
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(storeName, 'readonly').objectStore(storeName).index(indexName).openKeyCursor(null, 'next');
+        req.onsuccess = () => resolve(req.result ? req.result.key : null);
+        req.onerror = () => reject(req.error);
+      });
+    });
+  },
+
   // Reemplaza el contenido de varios almacenes en UNA sola transacción:
   // o se aplica todo o no se toca nada (si algo falla, IndexedDB revierte la
   // transacción completa). Los registros deben venir ya listos: no se puede
@@ -261,6 +280,46 @@ const DB = {
           }
         }
       });
+    });
+  },
+
+  // Registros cuyo índice está entre desde y hasta (ambos incluidos).
+  obtenerRangoIndice(storeName, indexName, desde, hasta) {
+    return abrirDB().then((db) => {
+      const index = db.transaction(storeName, 'readonly').objectStore(storeName).index(indexName);
+      return promesaDeRequest(index.getAll(IDBKeyRange.bound(desde, hasta)));
+    });
+  },
+
+  // Los últimos `n` registros según un índice (el más reciente primero),
+  // saltando `saltar`. Lee solo lo necesario con un cursor hacia atrás.
+  ultimosPorIndice(storeName, indexName, n, saltar = 0) {
+    return abrirDB().then((db) => {
+      return new Promise((resolve, reject) => {
+        const resultado = [];
+        let saltados = 0;
+        const req = db.transaction(storeName, 'readonly').objectStore(storeName).index(indexName).openCursor(null, 'prev');
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor || resultado.length >= n) return resolve(resultado);
+          if (saltados < saltar) {
+            saltados += 1;
+            cursor.advance(1);
+            return;
+          }
+          resultado.push(cursor.value);
+          cursor.continue();
+        };
+        req.onerror = () => reject(req.error);
+      });
+    });
+  },
+
+  // Cuántos registros tienen ese valor en el índice, sin leerlos.
+  contarPorIndice(storeName, indexName, valor) {
+    return abrirDB().then((db) => {
+      const index = db.transaction(storeName, 'readonly').objectStore(storeName).index(indexName);
+      return promesaDeRequest(index.count(IDBKeyRange.only(valor)));
     });
   },
 

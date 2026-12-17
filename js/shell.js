@@ -82,6 +82,66 @@
     true
   );
 
+  // ---------- Menú inferior (un solo lugar) ----------
+  // Cada página trae <nav class="app-nav" data-activa="venta"></nav> vacío y
+  // aquí se llena. Para agregar o renombrar una sección, se edita SOLO esta
+  // lista (y se crea su página en /pages). Los ids nav-* los usa
+  // Auth.aplicarPermisosNav para ocultar lo que un cajero no debe ver.
+  const PESTANAS = [
+    { pagina: 'venta', icono: '🛒', texto: 'Vender' },
+    { pagina: 'pedidos', icono: '📋', texto: 'Pedidos' },
+    { pagina: 'caja', icono: '💵', texto: 'Caja' },
+    { pagina: 'productos', icono: '🧺', texto: 'Productos' },
+    { pagina: 'clientes', icono: '👤', texto: 'Clientes' },
+    { pagina: 'reportes', icono: '📊', texto: 'Reportes', id: 'nav-reportes' },
+    { pagina: 'inicio', icono: '🏠', texto: 'Inicio' },
+    { pagina: 'respaldo', icono: '☁️', texto: 'Respaldo', id: 'nav-respaldo' },
+    { pagina: 'usuarios', icono: '⚙️', texto: 'Usuarios', id: 'nav-usuarios' },
+  ];
+  (function construirMenu() {
+    const nav = document.querySelector('nav.app-nav[data-activa]');
+    if (!nav) return;
+    const activa = nav.dataset.activa;
+    nav.innerHTML = PESTANAS.map((p) => (
+      `<a href="${p.pagina}.html"${p.id ? ` id="${p.id}"` : ''}${p.pagina === activa ? ' class="activo" aria-current="page"' : ''}>` +
+      `<span class="tab-ico" aria-hidden="true">${p.icono}</span><span class="tab-txt">${p.texto}</span></a>`
+    )).join('');
+  })();
+
+  // ---------- Anti doble toque (toda la app) ----------
+  // En una tablet es fácil tocar dos veces un botón de acción. Si el mismo
+  // botón (o el mismo formulario) se activa dos veces en menos de 700 ms, el
+  // segundo toque se ignora. Los botones de repetir (+ / − / teclado de
+  // código / chips) no están en la lista a propósito: esos sí admiten ráfagas.
+  // Las pantallas además deshabilitan su botón mientras guardan.
+  const VENTANA_MS = 700;
+  const SELECTOR_ACCION = [
+    'button[type="submit"]', '.boton-primario', '.boton-cobrar', '.boton-confirmar',
+    '.pedido__siguiente', '.pedido__atras', '.modal-acciones button', '.boton-eliminar',
+    '.boton-icono--eliminar', '#boton-nueva-venta',
+  ].join(',');
+  const ultimoToque = new WeakMap();
+  const pasa = (el) => {
+    const ahora = Date.now();
+    if (ahora - (ultimoToque.get(el) || 0) < VENTANA_MS) return false;
+    ultimoToque.set(el, ahora);
+    return true;
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button');
+    if (!b || !b.matches(SELECTOR_ACCION)) return;
+    if (!pasa(b)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+  document.addEventListener('submit', (e) => {
+    if (!pasa(e.target)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
   // El nombre del usuario se muestra como "chip" con sus iniciales.
   document.addEventListener('DOMContentLoaded', () => {
     const sesion = Auth.obtenerSesion();

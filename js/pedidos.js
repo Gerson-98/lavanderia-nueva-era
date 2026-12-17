@@ -29,10 +29,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   const buscadorEl = document.getElementById('buscador-pedidos');
   const toastEl = document.getElementById('toast');
 
+  // Rendimiento: solo se leen de la base los pedidos EN PROCESO (índice
+  // "estado") y, si se abre la pestaña Entregado, los de los últimos días.
+  // El detalle (prendas) se pide solo de las tarjetas que se muestran.
+  const ACTIVOS = ['recibido', 'lavando', 'secando', 'listo'];
+  const DIAS_ENTREGADOS = 30;
+  const POR_PAGINA = 24;
+
   let filtro = 'pendientes';
-  let ventas = [];
-  let detalles = new Map();
+  let limite = POR_PAGINA;
+  let ventas = []; // en proceso (siempre) + entregados recientes (si se pidieron)
+  let entregadosCargados = false;
+  let encontradoPorNumero = null;
+  const detalles = new Map(); // ventaId -> líneas (se llena bajo demanda)
   let clientes = new Map();
+  const enProceso = new Set(); // ids con un cambio de estado en curso (anti doble toque)
 
   const esc = (t) => { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -56,16 +67,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     toast.t = setTimeout(() => toastEl.classList.remove('visible'), 1800);
   }
 
-  async function cargar() {
-    const todas = await DB.obtenerTodos(DB.STORES.VENTAS);
-    const limite = Date.now() - 45 * 864e5;
-    ventas = todas.filter((v) => estadoDe(v) !== 'entregado' || v.fecha >= limite);
-    const [det, cli] = await Promise.all([DB.obtenerTodos(DB.STORES.DETALLE_VENTA), DB.obtenerTodos(DB.STORES.CLIENTES)]);
+  async function cargarEnProceso() {
+    const grupos = await Promise.all(ACTIVOS.map((e) => DB.obtenerPorIndice(DB.STORES.VENTAS, 'estado', e)));
+    const entregados = ventas.filter((v) => estadoDe(v) === 'entregado');
+    ventas = grupos.flat().concat(entregados);
+  }
+
+  async function cargarEntregados() {
+    if (entregadosCargados) return;
+    const desde = Date.now() - DIAS_ENTREGADOS * 864e5;
+    const recientes = await DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', desde, Date.now() + 864e5);
     const ids = new Set(ventas.map((v) => v.id));
-    detalles = new Map();
-    det.forEach((d) => { if (ids.has(d.ventaId)) { if (!detalles.has(d.ventaId)) detalles.set(d.ventaId, []); detalles.get(d.ventaId).push(d); } });
+    recientes.filter((v) => estadoDe(v) === 'entregado' && !ids.has(v.id)).forEach((v) => ventas.push(v));
+    entregadosCargados = true;
+  }
+
+  async function cargar() {
+    const cli = await DB.obtenerTodos(DB.STORES.CLIENTES);
     clientes = new Map(cli.map((c) => [c.id, c]));
-    pintar();
+    await cargarEnProceso();
+    await pintar();
+  }
+
+  async function cargarDetalles(lista) {
+    const faltan = lista.filter((v) => !detalles.has(v.id));
+    await Promise.all(faltan.map(async (v) => {
+      detalles.set(v.id, await DB.obtenerPorIndice(DB.STORES.DETALLE_VENTA, 'ventaId', v.id));
+    }));
   }
 
   function nombreCliente(v) {
@@ -76,32 +104,52 @@ document.addEventListener('DOMContentLoaded', async () => {
   function pintarChips() {
     const cuenta = (c) => ventas.filter((v) => estadoDe(v) === c).length;
     const pend = ventas.filter((v) => estadoDe(v) !== 'entregado').length;
-    const defs = [{ clave: 'pendientes', nombre: 'En proceso', emoji: '🧺', n: pend }, ...ESTADOS.map((e) => ({ clave: e.clave, nombre: e.nombre, emoji: e.emoji, n: cuenta(e.clave) }))];
+    const defs = [{ clave: 'pendientes', nombre: 'En proceso', emoji: '🧺', n: pend }, ...ESTADOS.map((e) => ({ clave: e.clave, nombre: e.nombre, emoji: e.emoji, n: e.clave === 'entregado' ? null : cuenta(e.clave) }))];
     chipsEl.innerHTML = '';
     defs.forEach((d) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `chip-estado chip-estado--${d.clave}` + (filtro === d.clave ? ' activo' : '');
-      b.innerHTML = `<span aria-hidden="true">${d.emoji}</span><span>${d.nombre}</span><b>${d.n}</b>`;
-      b.addEventListener('click', () => { filtro = d.clave; pintar(); });
+      b.innerHTML = `<span aria-hidden="true">${d.emoji}</span><span>${d.nombre}</span>${d.n == null ? '' : `<b>${d.n}</b>`}`;
+      b.addEventListener('click', () => { filtro = d.clave; limite = POR_PAGINA; pintar(); });
       chipsEl.appendChild(b);
     });
   }
 
-  function pintar() {
+  let pintando = 0;
+  async function pintar() {
+    const turno = ++pintando;
+    if (filtro === 'entregado') await cargarEntregados();
     pintarChips();
     const q = norm(buscadorEl.value.trim());
     let lista = ventas.filter((v) => (filtro === 'pendientes' ? estadoDe(v) !== 'entregado' : estadoDe(v) === filtro));
     if (q) {
       lista = lista.filter((v) => norm(`${v.numeroRecibo} ${nombreCliente(v)} ${v.clienteTelefono || ''}`).includes(q));
+      // Un número de recibo se busca directo en toda la historia, no solo en lo cargado.
+      if (/^\d+$/.test(q) && !lista.some((v) => String(v.numeroRecibo) === q)) {
+        const v = await DB.obtenerUnoPorIndice(DB.STORES.VENTAS, 'numeroRecibo', Number(q));
+        if (v) lista.unshift(v);
+      }
     }
     // En proceso: lo más antiguo primero (hay que atenderlo antes). Entregados: lo más reciente primero.
     lista.sort((a, b) => (filtro === 'entregado' ? b.fecha - a.fecha : a.fecha - b.fecha));
-    if (filtro === 'entregado') lista = lista.slice(0, 60);
+    const visibles = lista.slice(0, limite);
+    await cargarDetalles(visibles);
+    if (turno !== pintando) return; // llegó otro repintado más nuevo
 
     listaEl.innerHTML = '';
     vacioEl.classList.toggle('oculto', lista.length > 0);
-    lista.forEach((v) => listaEl.appendChild(tarjeta(v)));
+    const frag = document.createDocumentFragment();
+    visibles.forEach((v) => frag.appendChild(tarjeta(v)));
+    listaEl.appendChild(frag);
+    if (lista.length > limite) {
+      const mas = document.createElement('button');
+      mas.type = 'button';
+      mas.className = 'boton boton-secundario pedidos-ver-mas';
+      mas.textContent = `Ver más (${lista.length - limite} pedidos)`;
+      mas.addEventListener('click', () => { limite += POR_PAGINA; pintar(); });
+      listaEl.appendChild(mas);
+    }
   }
 
   function tarjeta(v) {
@@ -150,15 +198,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function cambiar(v, nuevo) {
-    v.estado = nuevo;
-    v.estadoFecha = Date.now();
-    await DB.actualizar(DB.STORES.VENTAS, v);
-    const e = ESTADOS[indiceEstado(nuevo)];
-    toast(`${e.emoji} Pedido #${v.numeroRecibo}: ${e.nombre}`);
-    pintar();
+    if (enProceso.has(v.id)) return; // doble toque: ya se está guardando
+    enProceso.add(v.id);
+    try {
+      v.estado = nuevo;
+      v.estadoFecha = Date.now();
+      await DB.actualizar(DB.STORES.VENTAS, v);
+      const e = ESTADOS[indiceEstado(nuevo)];
+      toast(`${e.emoji} Pedido #${v.numeroRecibo}: ${e.nombre}`);
+      if (!ventas.includes(v)) ventas.push(v);
+      await pintar();
+    } finally {
+      enProceso.delete(v.id);
+    }
   }
 
-  buscadorEl.addEventListener('input', pintar);
+  let tBusca = null;
+  buscadorEl.addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(() => { limite = POR_PAGINA; pintar(); }, 200); });
   await cargar();
-  setInterval(pintar, 60000);
+  setInterval(() => { if (!document.hidden) pintar(); }, 60000);
 });

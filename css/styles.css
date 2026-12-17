@@ -2954,3 +2954,4 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 /* Cobro: el botón de confirmar siempre a la vista, aunque el formulario sea largo */
 .tarjeta-cobro .boton-confirmar { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 14px -6px #fff, 0 -14px 0 0 #fff; }
+.pedidos-ver-mas { grid-column: 1 / -1; min-height: 56px; font-size: 17px; }

@@ -328,28 +328,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     return div.innerHTML;
   }
 
-  async function obtenerVentasDelTurno(caja) {
-    const todasLasVentas = await DB.obtenerTodos(DB.STORES.VENTAS);
-    return todasLasVentas.filter((venta) => {
-      if (venta.cajaId !== undefined && venta.cajaId !== null) {
-        return venta.cajaId === caja.id;
-      }
-      const despuesDeApertura = venta.fecha >= caja.fechaApertura;
-      const antesDeCierre = caja.fechaCierre ? venta.fecha <= caja.fechaCierre : true;
-      return despuesDeApertura && antesDeCierre;
-    });
+  // Rendimiento: se consulta por índice (cajaId); nunca se leen todas las ventas.
+  function obtenerVentasDelTurno(caja) {
+    return DB.obtenerPorIndice(DB.STORES.VENTAS, 'cajaId', caja.id);
   }
 
-  async function obtenerMovimientosDelTurno(caja) {
-    const todosLosMovimientos = await DB.obtenerTodos(DB.STORES.GASTOS);
-    return todosLosMovimientos.filter((mov) => {
-      if (mov.cajaId !== undefined && mov.cajaId !== null) {
-        return mov.cajaId === caja.id;
-      }
-      const despuesDeApertura = mov.fecha >= caja.fechaApertura;
-      const antesDeCierre = caja.fechaCierre ? mov.fecha <= caja.fechaCierre : true;
-      return despuesDeApertura && antesDeCierre;
-    });
+  function obtenerMovimientosDelTurno(caja) {
+    return DB.obtenerPorIndice(DB.STORES.GASTOS, 'cajaId', caja.id);
   }
 
   async function calcularMovimientosTurno(caja) {
@@ -379,14 +364,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function obtenerCajaAbierta() {
-    // 'cerrada' es booleano: los índices de IndexedDB no aceptan booleanos
-    // como clave de búsqueda (lanza DataError), así que se filtra en memoria.
-    const todasLasCajas = await DB.obtenerTodos(DB.STORES.CAJAS);
-    const cajasAbiertas = todasLasCajas.filter((c) => !c.cerrada);
-    if (!cajasAbiertas || cajasAbiertas.length === 0) return null;
-
-    cajasAbiertas.sort((a, b) => b.fechaApertura - a.fechaApertura);
-    return cajasAbiertas[0];
+    // La caja abierta es siempre una de las más recientes: no hace falta leer
+    // todo el historial.
+    const recientes = await DB.ultimosPorIndice(DB.STORES.CAJAS, 'fechaApertura', 5);
+    return recientes.find((c) => !c.cerrada) || null;
   }
 
   async function pintarMovimientos(caja, cuerpoTabla, estadoVacio, permitirEliminar) {
@@ -633,14 +614,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     await cargarHistorial();
   }
 
-  async function cargarHistorial() {
-    const todasLasCajas = await DB.obtenerTodos(DB.STORES.CAJAS);
-    const cajasCerradas = todasLasCajas.filter((c) => !!c.cerrada);
-    cajasCerradas.sort((a, b) => b.fechaApertura - a.fechaApertura);
+  // Historial de cierres: se leen de 30 en 30 (con cursor), no todos a la vez.
+  const CIERRES_POR_PAGINA = 30;
+  let cierresMostrados = 0;
+  const nombresUsuario = new Map();
+  async function nombreDeUsuario(id) {
+    if (!nombresUsuario.has(id)) {
+      const u = await DB.obtenerPorId(DB.STORES.USUARIOS, id);
+      nombresUsuario.set(id, u ? u.nombre : 'Desconocido');
+    }
+    return nombresUsuario.get(id);
+  }
 
-    cuerpoHistorialCajas.innerHTML = '';
+  async function cargarHistorial(masFilas = false) {
+    if (!masFilas) {
+      cierresMostrados = 0;
+      cuerpoHistorialCajas.innerHTML = '';
+    }
+    // Se pide 1 de más solo para saber si hay otra página. La caja abierta (si
+    // la hay) ocupa una posición pero no se muestra como cierre.
+    const crudo = await DB.ultimosPorIndice(DB.STORES.CAJAS, 'fechaApertura', CIERRES_POR_PAGINA + 1, cierresMostrados);
+    const hayMas = crudo.length > CIERRES_POR_PAGINA;
+    const cajasCerradas = crudo.slice(0, CIERRES_POR_PAGINA).filter((c) => !!c.cerrada);
+    cierresMostrados += Math.min(crudo.length, CIERRES_POR_PAGINA);
 
-    if (cajasCerradas.length === 0) {
+    const botonViejo = document.getElementById('historial-ver-mas');
+    if (botonViejo) botonViejo.remove();
+
+    if (cajasCerradas.length === 0 && !masFilas) {
       estadoVacioHistorial.classList.remove('oculto');
       return;
     }
@@ -648,14 +649,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     estadoVacioHistorial.classList.add('oculto');
 
     for (const caja of cajasCerradas) {
-      const usuarioApertura = await DB.obtenerPorId(DB.STORES.USUARIOS, caja.usuarioId);
-      const nombreUsuarioApertura = usuarioApertura ? usuarioApertura.nombre : 'Desconocido';
+      const nombreUsuarioApertura = await nombreDeUsuario(caja.usuarioId);
 
       // Cajas cerradas antes de este cambio no tienen usuarioCierreId
       // guardado — en ese caso se asume que la cerró quien la abrió.
       const idUsuarioCierre = caja.usuarioCierreId != null ? caja.usuarioCierreId : caja.usuarioId;
-      const usuarioCierre = await DB.obtenerPorId(DB.STORES.USUARIOS, idUsuarioCierre);
-      const nombreUsuarioCierre = usuarioCierre ? usuarioCierre.nombre : 'Desconocido';
+      const nombreUsuarioCierre = await nombreDeUsuario(idUsuarioCierre);
 
       const diferencia = typeof caja.diferencia === 'number' ? caja.diferencia : 0;
       let claseDiferencia = 'caja-diferencia--exacto';
@@ -679,6 +678,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       `;
       fila.addEventListener('click', () => abrirDetalleCajaHistorica(caja));
       cuerpoHistorialCajas.appendChild(fila);
+    }
+
+    if (hayMas) {
+      const wrap = document.createElement('tr');
+      wrap.id = 'historial-ver-mas';
+      wrap.innerHTML = '<td colspan="7"><button type="button" class="boton boton-secundario">Ver cierres anteriores</button></td>';
+      wrap.querySelector('button').addEventListener('click', () => cargarHistorial(true));
+      cuerpoHistorialCajas.appendChild(wrap);
     }
   }
 
