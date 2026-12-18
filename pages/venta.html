@@ -51,6 +51,7 @@
               placeholder="🔍 Buscar prenda…"
               aria-label="Buscar producto"
             />
+            <button type="button" class="boton-precios" id="boton-precios" title="Cambiar precios o agregar prendas">✏️ Precios</button>
           </div>
 
           <div id="venta-grilla" class="venta-grilla"></div>
@@ -74,7 +75,7 @@
 
             <div id="carrito-vacio" class="estado-vacio carrito-vacio">
               <span class="icono">🧺</span>
-              <p>Toca Lavar, Secar o Lavar y secar en cada prenda.</p>
+              <p>Toca una prenda para agregarla.</p>
             </div>
           </div>
 
@@ -94,31 +95,31 @@
     </main>
   </div>
 
-  <!-- Armador: servicio, cantidad y nota antes de agregar -->
+  <!-- Hoja de la prenda: cantidad, nota y servicio (tocar un servicio = agregar) -->
   <div class="fondo-modal fondo-modal--hoja oculto" id="fondo-armador">
-    <div class="tarjeta-modal tarjeta-armador" role="dialog" aria-modal="true" aria-labelledby="armador-nombre">
+    <div class="tarjeta-modal hoja-prenda" role="dialog" aria-modal="true" aria-labelledby="armador-nombre">
       <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-armador" aria-label="Cerrar">✕</button>
-      <div class="armador-foto" id="armador-foto"></div>
-      <div class="armador-cuerpo">
-        <div class="armador-encabezado">
-          <h3 id="armador-nombre"></h3>
-          <span class="armador-precio-base" id="armador-precio-base"></span>
-        </div>
-        <div id="armador-grupos" class="armador-grupos"></div>
-        <div class="armador-grupo">
-          <h4>Nota para el pedido</h4>
-          <div class="armador-notas-rapidas" id="armador-notas-rapidas"></div>
-          <input type="text" id="armador-nota" placeholder="Ej. mancha de vino en la manga" maxlength="80" />
-        </div>
-      </div>
-      <div class="armador-pie">
+      <h3 id="armador-nombre" class="hoja-prenda__titulo"></h3>
+
+      <div class="segmentos" id="armador-presentaciones" role="group" aria-label="Cuánta ropa"></div>
+
+      <div class="hoja-prenda__cantidad">
+        <span>Cantidad</span>
         <div class="stepper-grande" aria-label="Cantidad">
           <button type="button" class="boton-stepper" id="armador-menos" aria-label="Uno menos">−</button>
           <span id="armador-cantidad">1</span>
           <button type="button" class="boton-stepper" id="armador-mas" aria-label="Uno más">+</button>
         </div>
-        <button type="button" class="boton boton-primario boton-agregar" id="armador-agregar">Agregar</button>
       </div>
+
+      <details class="hoja-prenda__notas" id="armador-notas">
+        <summary id="armador-notas-resumen">📝 Agregar nota (opcional)</summary>
+        <div class="armador-notas-rapidas" id="armador-notas-rapidas"></div>
+        <input type="text" id="armador-nota" placeholder="Ej. mancha de vino en la manga" maxlength="80" />
+      </details>
+
+      <p class="hoja-prenda__pregunta">Toca el servicio para agregarlo:</p>
+      <div class="hoja-prenda__servicios" id="armador-servicios"></div>
     </div>
   </div>
 
@@ -337,6 +338,8 @@
   <script src="../js/shell.js"></script>
   <script src="../js/pin.js"></script>
   <script src="../js/impresora-ble.js"></script>
+  <script src="../js/datos-iniciales.js"></script>
+  <script src="../js/precios-rapidos.js"></script>
   <script src="../js/venta.js"></script>
   <script src="../js/aviso-respaldo.js"></script>
   <script src="../js/registrar-sw.js"></script>

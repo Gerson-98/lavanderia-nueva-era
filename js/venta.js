@@ -300,6 +300,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ---------- Carga de productos ----------
 
   async function cargarProductos() {
+    await Inicial.actualizarCatalogo();
     const todos = await DB.obtenerTodos(DB.STORES.PRODUCTOS);
     productos = todos.filter((p) => p.activo !== false);
     // En "Todos" se agrupan por categoría (en el orden del menú) y luego por nombre.
@@ -415,56 +416,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     estadoVacioProductosEl.classList.add('oculto');
 
+    // Tarjeta limpia: nombre + precios. Un toque abre la hoja donde se
+    // elige cantidad y servicio (el servicio agrega directo).
+    const frag = document.createDocumentFragment();
     visibles.forEach((producto) => {
-      const info = infoCategoria(producto.categoria);
-      const tarjeta = document.createElement('div');
-      tarjeta.className = `tarjeta-venta-producto tarjeta-venta-producto--${info.color}`;
+      const tarjeta = document.createElement('button');
+      tarjeta.type = 'button';
+      tarjeta.className = 'tarjeta-venta-producto prenda';
       tarjeta.dataset.productoId = String(producto.id);
-
       tarjeta.innerHTML = `
-        <button type="button" class="tarjeta-venta-producto__principal" aria-label="Detalles de ${escaparHtml(producto.nombre)}">
-          <span class="tarjeta-venta-producto__emoji" aria-hidden="true">${info.emoji}</span>
-          <span class="tarjeta-venta-producto__nombre">${escaparHtml(producto.nombre)}</span>
-        </button>
-        ${producto.porDocena ? `<div class="tarjeta-unidades" role="group" aria-label="Cantidad de ropa">
-          ${PRESENTACIONES.map((pr) => `<button type="button" class="chip-unidad" data-presentacion="${pr.clave}">${pr.corto}</button>`).join('')}
-        </div>` : ''}
-        <div class="tarjeta-servicios">
-          ${SERVICIOS.filter((sv) => sv.clave !== 'ambos').map((sv) => `
-            <button type="button" class="boton-servicio boton-servicio--${sv.clave}" data-servicio="${sv.clave}">
-              <span class="boton-servicio__ico" aria-hidden="true">${sv.emoji}</span>
-              <span class="boton-servicio__txt">${sv.corto}</span>
-              <strong></strong>
-            </button>`).join('')}
-          <button type="button" class="boton-servicio boton-servicio--ambos" data-servicio="ambos">
-            <span class="boton-servicio__ico" aria-hidden="true">✨</span>
-            <span class="boton-servicio__txt">Lavar y secar</span>
-            <strong></strong>
-          </button>
-        </div>
-        <span class="tarjeta-venta-producto__badge oculto" aria-hidden="true"></span>
-      `;
-      const pintarTarjeta = () => {
-        const pres = presentacionDe(producto);
-        tarjeta.querySelectorAll('.boton-servicio').forEach((b) => {
-          b.querySelector('strong').textContent = formatearMoneda(precioServicio(producto, b.dataset.servicio, pres));
-        });
-        tarjeta.querySelectorAll('.chip-unidad').forEach((c) => c.classList.toggle('activo', c.dataset.presentacion === pres));
-      };
-      tarjeta.querySelectorAll('.chip-unidad').forEach((c) =>
-        c.addEventListener('click', () => {
-          presentacionTarjeta.set(producto.id, c.dataset.presentacion);
-          pintarTarjeta();
-        })
-      );
-      pintarTarjeta();
-      tarjeta.querySelector('.tarjeta-venta-producto__principal').addEventListener('click', () => abrirArmador(producto));
-      tarjeta.querySelectorAll('.boton-servicio').forEach((b) =>
-        b.addEventListener('click', () => agregarAlCarrito(producto, { servicio: b.dataset.servicio, presentacion: presentacionDe(producto) }))
-      );
-      grillaEl.appendChild(tarjeta);
+        <span class="prenda__nombre"></span>
+        ${producto.porDocena ? '<span class="prenda__unidad">por docena</span>' : ''}
+        <span class="prenda__precios">
+          <span>Lavar <b>${monedaCorta(precioLavado(producto))}</b></span>
+          <span>Secar <b>${monedaCorta(precioSecado(producto))}</b></span>
+        </span>
+        <span class="tarjeta-venta-producto__badge oculto" aria-hidden="true"></span>`;
+      tarjeta.querySelector('.prenda__nombre').textContent = producto.nombre;
+      tarjeta.addEventListener('click', () => abrirArmador(producto));
+      frag.appendChild(tarjeta);
     });
+    grillaEl.appendChild(frag);
     actualizarBadges();
+  }
+
+  function monedaCorta(n) {
+    const v = Number(n) || 0;
+    return 'Q' + (Number.isInteger(v) ? v : v.toFixed(2));
   }
 
   // Las URLs de las fotos se crean una vez por producto (grilla, armador y
@@ -530,52 +508,55 @@ document.addEventListener('DOMContentLoaded', async () => {
     mostrarToast(`✓ ${cantidad > 1 ? cantidad + ' × ' : ''}${nombreLinea}`);
   }
 
-  // ---------- Armador de producto ----------
+  // ---------- Hoja de la prenda: cantidad, nota y servicio ----------
+  // Flujo: tocar prenda → (docena/½/pieza) → tocar el servicio = agregado.
   const fondoArmadorEl = document.getElementById('fondo-armador');
-  const armadorFotoEl = document.getElementById('armador-foto');
   const armadorNombreEl = document.getElementById('armador-nombre');
-  const armadorPrecioBaseEl = document.getElementById('armador-precio-base');
-  const armadorGruposEl = document.getElementById('armador-grupos');
+  const armadorPresEl = document.getElementById('armador-presentaciones');
+  const armadorServiciosEl = document.getElementById('armador-servicios');
   const armadorNotasRapidasEl = document.getElementById('armador-notas-rapidas');
   const armadorNotaEl = document.getElementById('armador-nota');
+  const armadorNotasEl = document.getElementById('armador-notas');
+  const armadorNotasResumenEl = document.getElementById('armador-notas-resumen');
   const armadorCantidadEl = document.getElementById('armador-cantidad');
-  const armadorAgregarEl = document.getElementById('armador-agregar');
-  let armado = null; // { producto, info, elegidos: [Set por grupo], notas: Set, cantidad }
+  let armado = null; // { producto, info, presentacion, notas: Set, cantidad }
 
   function abrirArmador(producto) {
     const info = infoCategoria(producto.categoria);
-    armado = { producto, info, servicio: 'ambos', presentacion: presentacionDe(producto), notas: new Set(), cantidad: 1 };
-    armadorFotoEl.innerHTML = `<span>${info.emoji}</span>`;
-    armadorFotoEl.className = `armador-foto armador-foto--${info.color}`;
+    armado = { producto, info, presentacion: presentacionDe(producto), notas: new Set(), cantidad: 1 };
     armadorNombreEl.textContent = producto.nombre;
-    armadorPrecioBaseEl.textContent = '';
     armadorNotaEl.value = '';
+    armadorNotasEl.open = false;
 
-    armadorGruposEl.innerHTML = (producto.porDocena ? '<div class="armador-grupo"><h4>¿Cuánta ropa?</h4><div class="armador-opciones armador-opciones--uno armador-presentaciones"></div></div>' : '') + '<div class="armador-grupo"><h4>¿Qué servicio?</h4><div class="armador-opciones armador-opciones--uno armador-servicios"></div></div>';
-    const contPres = armadorGruposEl.querySelector('.armador-presentaciones');
-    if (contPres) {
+    armadorPresEl.innerHTML = '';
+    armadorPresEl.classList.toggle('oculto', !producto.porDocena);
+    if (producto.porDocena) {
       PRESENTACIONES.forEach((pr) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'chip-opcion chip-opcion--servicio';
+        b.className = 'segmento';
         b.dataset.presentacion = pr.clave;
-        b.innerHTML = `<span>${pr.nombre}</span>`;
-        b.addEventListener('click', () => { armado.presentacion = pr.clave; pintarArmador(); });
-        contPres.appendChild(b);
+        b.textContent = pr.nombre;
+        b.addEventListener('click', () => { armado.presentacion = pr.clave; presentacionTarjeta.set(producto.id, pr.clave); pintarArmador(); });
+        armadorPresEl.appendChild(b);
       });
     }
-    const cont = armadorGruposEl.querySelector('.armador-servicios');
-    SERVICIOS.forEach((sv) => {
+
+    armadorServiciosEl.innerHTML = '';
+    // Orden: lo más común primero y más grande.
+    ['ambos', 'lavado', 'secado'].forEach((clave) => {
+      const sv = servicioPorClave(clave);
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip-opcion chip-opcion--servicio';
-      b.dataset.servicio = sv.clave;
-      b.innerHTML = `<span class="chip-opcion__emoji" aria-hidden="true">${sv.emoji}</span><span>${sv.nombre}</span><small></small>`;
+      b.className = `servicio-grande servicio-grande--${clave}`;
+      b.dataset.servicio = clave;
+      b.innerHTML = `<span class="servicio-grande__ico" aria-hidden="true">${sv.emoji}</span><span class="servicio-grande__txt">${clave === 'ambos' ? 'Lavar y secar' : clave === 'lavado' ? 'Solo lavar' : 'Solo secar'}</span><strong></strong>`;
       b.addEventListener('click', () => {
-        armado.servicio = sv.clave;
-        pintarArmador();
+        if (!armado) return;
+        agregarAlCarrito(armado.producto, { servicio: clave, presentacion: armado.presentacion, extra: 0, nota: notaArmada(), cantidad: armado.cantidad });
+        cerrarArmador();
       });
-      cont.appendChild(b);
+      armadorServiciosEl.appendChild(b);
     });
 
     armadorNotasRapidasEl.innerHTML = '';
@@ -596,26 +577,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     fondoArmadorEl.classList.remove('oculto');
   }
 
-  function calcularArmado() {
-    const notaLibre = armadorNotaEl.value.trim();
-    const notas = [...armado.info.notas.filter((n) => armado.notas.has(n)), ...(notaLibre ? [notaLibre] : [])];
-    return { extra: 0, nota: notas.join(', ') };
+  function notaArmada() {
+    const libre = armadorNotaEl.value.trim();
+    return [...armado.info.notas.filter((n) => armado.notas.has(n)), ...(libre ? [libre] : [])].join(', ');
   }
 
   function pintarArmador() {
-    armadorGruposEl.querySelectorAll('.chip-opcion').forEach((b) => {
-      const activo = b.dataset.presentacion ? b.dataset.presentacion === armado.presentacion : b.dataset.servicio === armado.servicio;
-      if (b.dataset.servicio) b.querySelector('small').textContent = formatearMoneda(precioServicio(armado.producto, b.dataset.servicio, armado.presentacion));
+    armadorPresEl.querySelectorAll('.segmento').forEach((b) => {
+      const activo = b.dataset.presentacion === armado.presentacion;
       b.classList.toggle('activo', activo);
       b.setAttribute('aria-pressed', String(activo));
+    });
+    armadorServiciosEl.querySelectorAll('.servicio-grande').forEach((b) => {
+      b.querySelector('strong').textContent = formatearMoneda(precioServicio(armado.producto, b.dataset.servicio, armado.presentacion) * armado.cantidad);
     });
     armadorNotasRapidasEl.querySelectorAll('.chip-opcion').forEach((b) => {
       const activo = armado.notas.has(b.textContent);
       b.classList.toggle('activo', activo);
       b.setAttribute('aria-pressed', String(activo));
     });
+    const nota = notaArmada();
+    armadorNotasResumenEl.textContent = nota ? `📝 ${nota}` : '📝 Agregar nota (opcional)';
     armadorCantidadEl.textContent = String(armado.cantidad);
-    armadorAgregarEl.textContent = `Agregar · ${formatearMoneda(precioServicio(armado.producto, armado.servicio, armado.presentacion) * armado.cantidad)}`;
   }
 
   function cerrarArmador() {
@@ -632,16 +615,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (armado) pintarArmador();
   });
   armadorNotaEl.addEventListener('input', () => armado && pintarArmador());
-  armadorAgregarEl.addEventListener('click', () => {
-    if (!armado) return;
-    const { extra, nota } = calcularArmado();
-    agregarAlCarrito(armado.producto, { servicio: armado.servicio, presentacion: armado.presentacion, extra, nota, cantidad: armado.cantidad });
-    cerrarArmador();
-  });
   document.getElementById('boton-cerrar-armador').addEventListener('click', cerrarArmador);
   fondoArmadorEl.addEventListener('click', (e) => {
     if (e.target === fondoArmadorEl) cerrarArmador();
   });
+
+  // Editor de precios rápido (js/precios-rapidos.js): al guardar, se repinta.
+  document.getElementById('boton-precios').addEventListener('click', () => PreciosRapidos.abrir());
+  window.addEventListener('productos-cambiaron', () => cargarProductos());
 
   // ---------- Modal de extra/nota por línea ----------
   const fondoExtraLineaEl = document.getElementById('fondo-extra-linea');

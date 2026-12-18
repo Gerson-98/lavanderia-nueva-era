@@ -106,6 +106,9 @@
       `<a href="${p.pagina}.html"${p.id ? ` id="${p.id}"` : ''}${p.pagina === activa ? ' class="activo" aria-current="page"' : ''}>` +
       `<span class="tab-ico" aria-hidden="true">${p.icono}</span><span class="tab-txt">${p.texto}</span></a>`
     )).join('');
+    // En teléfono el menú se desliza: que la pestaña actual quede a la vista.
+    const actual = nav.querySelector('.activo');
+    if (actual && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = actual.offsetLeft - (nav.clientWidth - actual.offsetWidth) / 2;
   })();
 
   // ---------- Anti doble toque (toda la app) ----------
