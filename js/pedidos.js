@@ -67,10 +67,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     toast.t = setTimeout(() => toastEl.classList.remove('visible'), 1800);
   }
 
+  // En proceso (por índice "estado") + todo lo "por cobrar" aunque ya esté
+  // entregado (índice "porCobrar") + los entregados ya cargados. Sin repetidos:
+  // gana la versión recién leída de la base.
   async function cargarEnProceso() {
-    const grupos = await Promise.all(ACTIVOS.map((e) => DB.obtenerPorIndice(DB.STORES.VENTAS, 'estado', e)));
-    const entregados = ventas.filter((v) => estadoDe(v) === 'entregado');
-    ventas = grupos.flat().concat(entregados);
+    const [grupos, porCobrar] = await Promise.all([
+      Promise.all(ACTIVOS.map((e) => DB.obtenerPorIndice(DB.STORES.VENTAS, 'estado', e))),
+      DB.obtenerPorIndice(DB.STORES.VENTAS, 'porCobrar', 1),
+    ]);
+    const mapa = new Map();
+    [...ventas.filter((v) => estadoDe(v) === 'entregado' && v.porCobrar !== 1), ...porCobrar, ...grupos.flat()].forEach((v) => mapa.set(v.id, v));
+    ventas = [...mapa.values()];
   }
 
   async function cargarEntregados() {
@@ -104,7 +111,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function pintarChips() {
     const cuenta = (c) => ventas.filter((v) => estadoDe(v) === c).length;
     const pend = ventas.filter((v) => estadoDe(v) !== 'entregado').length;
-    const defs = [{ clave: 'pendientes', nombre: 'En proceso', emoji: '🧺', n: pend }, ...ESTADOS.map((e) => ({ clave: e.clave, nombre: e.nombre, emoji: e.emoji, n: e.clave === 'entregado' ? null : cuenta(e.clave) }))];
+    const porCobrarN = ventas.filter((v) => v.porCobrar === 1).length;
+    const defs = [{ clave: 'pendientes', nombre: 'En proceso', emoji: '🧺', n: pend }, ...ESTADOS.map((e) => ({ clave: e.clave, nombre: e.nombre, emoji: e.emoji, n: e.clave === 'entregado' ? null : cuenta(e.clave) })), { clave: 'porcobrar', nombre: 'Por cobrar', emoji: '⏳', n: porCobrarN }];
     chipsEl.innerHTML = '';
     defs.forEach((d) => {
       const b = document.createElement('button');
@@ -122,7 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (filtro === 'entregado') await cargarEntregados();
     pintarChips();
     const q = norm(buscadorEl.value.trim());
-    let lista = ventas.filter((v) => (filtro === 'pendientes' ? estadoDe(v) !== 'entregado' : estadoDe(v) === filtro));
+    let lista = ventas.filter((v) => (filtro === 'pendientes' ? estadoDe(v) !== 'entregado' : filtro === 'porcobrar' ? v.porCobrar === 1 : estadoDe(v) === filtro));
     if (q) {
       lista = lista.filter((v) => norm(`${v.numeroRecibo} ${nombreCliente(v)} ${v.clienteTelefono || ''}`).includes(q));
       // Un número de recibo se busca directo en toda la historia, no solo en lo cargado.
@@ -132,7 +140,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
     // En proceso: lo más antiguo primero (hay que atenderlo antes). Entregados: lo más reciente primero.
-    lista.sort((a, b) => (filtro === 'entregado' ? b.fecha - a.fecha : a.fecha - b.fecha));
+    // En proceso: primero lo que se entrega antes. Entregados: lo más reciente primero.
+    const clave = (v) => v.fechaEntrega || v.fechaPedido || v.fecha;
+    lista.sort((a, b) => (filtro === 'entregado' ? b.fecha - a.fecha : clave(a) - clave(b) || a.id - b.id));
     const visibles = lista.slice(0, limite);
     await cargarDetalles(visibles);
     if (turno !== pintando) return; // llegó otro repintado más nuevo
@@ -140,6 +150,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     listaEl.innerHTML = '';
     vacioEl.classList.toggle('oculto', lista.length > 0);
     const frag = document.createDocumentFragment();
+    if (filtro === 'porcobrar' && lista.length) {
+      const suma = lista.reduce((a, v) => a + (v.total || 0), 0);
+      const r = document.createElement('div');
+      r.className = 'pedidos-resumen';
+      r.innerHTML = `⏳ <strong>${lista.length}</strong> ${lista.length === 1 ? 'pedido' : 'pedidos'} por cobrar · <strong>${dinero(suma)}</strong>`;
+      frag.appendChild(r);
+    }
     visibles.forEach((v) => frag.appendChild(tarjeta(v)));
     listaEl.appendChild(frag);
     if (lista.length > limite) {
@@ -161,6 +178,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const resumen = lineas.slice(0, 4).map((l) => `${l.cantidad} × ${esc(l.nombreProducto)}${l.nota ? ` <em>(${esc(l.nota)})</em>` : ''}`).join('<br>') + (lineas.length > 4 ? `<br>… y ${lineas.length - 4} más` : '');
     const nom = nombreCliente(v);
     const urgente = lineas.some((l) => /urgente/i.test(l.nota || ''));
+    const entrega = textoEntrega(v, est);
+    const tel = telefonoLimpio(v.clienteTelefono);
     const el = document.createElement('article');
     el.className = `pedido pedido--${est}` + (urgente && est !== 'entregado' ? ' pedido--urgente' : '');
     el.innerHTML = `
@@ -168,13 +187,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         <span class="pedido__num">#${v.numeroRecibo}</span>
         <span class="pedido__estado">${info.emoji} ${info.nombre}</span>
       </div>
+      ${v.porCobrar === 1 ? `<div class="pedido__cobrar-aviso">⏳ Por cobrar · ${dinero(v.total)}</div>` : ''}
       <div class="pedido__cliente">${nom ? '👤 ' + esc(nom) : 'Cliente de mostrador'}${v.clienteTelefono ? ` · ${esc(v.clienteTelefono)}` : ''}</div>
-      <div class="pedido__meta">${hace(v.fecha)} · ${piezas} ${piezas === 1 ? 'servicio' : 'servicios'}${urgente ? ' · ⚡ Urgente' : ''}${v.esDomicilio ? ' · 🛵 Domicilio' : ''}</div>
+      <div class="pedido__meta">${hace(v.fechaPedido || v.fecha)} · ${piezas} ${piezas === 1 ? 'servicio' : 'servicios'}${urgente ? ' · ⚡ Urgente' : ''}${v.esDomicilio ? ' · 🛵 Domicilio' : ''}</div>
+      ${entrega ? `<div class="pedido__entrega pedido__entrega--${entrega.clase}">${entrega.texto}</div>` : ''}
       <div class="pedido__lineas">${resumen}</div>
       <div class="pedido__pie">
         <strong>${dinero(v.total)}</strong>
         <div class="pedido__acciones"></div>
       </div>`;
+    if (tel && est !== 'entregado') {
+      const c = document.createElement('div');
+      c.className = 'pedido__contacto';
+      const msg = `Hola${nom ? ' ' + nom : ''}, su ropa de Lavandería Nueva Era (pedido #${v.numeroRecibo}) ${est === 'listo' ? 'ya está lista para recoger' : 'está en proceso'}.${v.porCobrar === 1 ? ` Total a pagar: ${dinero(v.total)}.` : ''} ¡Gracias!`;
+      c.innerHTML = `<a class="boton boton-secundario" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}">💬 ${est === 'listo' ? 'Avisar que está lista' : 'WhatsApp'}</a><a class="boton boton-secundario pedido__llamar" href="tel:+${tel}" aria-label="Llamar" title="Llamar">📞</a>`;
+      el.querySelector('.pedido__pie').before(c);
+    }
     const acc = el.querySelector('.pedido__acciones');
     if (i > 0) {
       const atras = document.createElement('button');
@@ -186,15 +214,61 @@ document.addEventListener('DOMContentLoaded', async () => {
       atras.addEventListener('click', () => cambiar(v, ESTADOS[i - 1].clave));
       acc.appendChild(atras);
     }
+    if (v.porCobrar === 1 && est !== 'listo') {
+      const cob = document.createElement('button');
+      cob.type = 'button';
+      cob.className = 'boton boton-primario pedido__cobrar';
+      cob.textContent = '💵 Cobrar';
+      cob.addEventListener('click', () => cobrar(v, nom, false));
+      acc.appendChild(cob);
+    }
     if (info.accion) {
       const sig = document.createElement('button');
       sig.type = 'button';
       sig.className = 'boton boton-primario pedido__siguiente';
       sig.textContent = `${info.accion} →`;
-      sig.addEventListener('click', () => cambiar(v, ESTADOS[i + 1].clave));
+      // Entregar algo por cobrar: se ofrece cobrarlo en ese momento.
+      sig.addEventListener('click', () => (est === 'listo' && v.porCobrar === 1 ? cobrar(v, nom, true) : cambiar(v, ESTADOS[i + 1].clave)));
       acc.appendChild(sig);
     }
     return el;
+  }
+
+  // Teléfono listo para WhatsApp / llamada (Guatemala: 8 dígitos → 502 + número).
+  function telefonoLimpio(t) {
+    const d = String(t || '').replace(/\D/g, '');
+    if (d.length === 8) return '502' + d;
+    return d.length >= 10 && d.length <= 15 ? d : '';
+  }
+
+  function textoEntrega(v, est) {
+    if (!v.fechaEntrega || est === 'entregado') return null;
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    const dias = Math.round((v.fechaEntrega - hoy.getTime()) / 864e5);
+    if (dias < 0) return { clase: 'atrasado', texto: `⚠️ Atrasado ${-dias} ${dias === -1 ? 'día' : 'días'}` };
+    if (dias === 0) return { clase: 'hoy', texto: '📅 Se entrega HOY' };
+    if (dias === 1) return { clase: 'futuro', texto: '📅 Se entrega mañana' };
+    return { clase: 'futuro', texto: `📅 Se entrega el ${new Date(v.fechaEntrega).toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' })}` };
+  }
+
+  // Cobrar un pedido "paga después". Si se está entregando, tras cobrar (o
+  // elegir "entregar sin cobrar") el pedido pasa a Entregado.
+  async function cobrar(v, nombre, alEntregar) {
+    if (enProceso.has(v.id)) return;
+    enProceso.add(v.id);
+    try {
+      const r = await CobroPendiente.abrir(v, { permitirSinCobrar: alEntregar, cliente: nombre });
+      if (r === 'cobrado') toast(`💵 Pedido #${v.numeroRecibo}: cobrado`);
+      if (r && alEntregar) {
+        v.estado = 'entregado';
+        v.estadoFecha = Date.now();
+        await DB.actualizar(DB.STORES.VENTAS, v);
+        toast(r === 'cobrado' ? `🎉 Pedido #${v.numeroRecibo}: cobrado y entregado` : `🎉 Pedido #${v.numeroRecibo}: entregado (queda por cobrar)`);
+      }
+      if (r) await pintar();
+    } finally {
+      enProceso.delete(v.id);
+    }
   }
 
   async function cambiar(v, nuevo) {

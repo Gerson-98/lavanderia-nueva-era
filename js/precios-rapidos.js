@@ -20,7 +20,7 @@ const PreciosRapidos = (() => {
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const num = (v) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
   const vacio = (v) => v == null || v === '';
-  const avisar = () => window.dispatchEvent(new Event('productos-cambiaron'));
+  const avisar = (detail = {}) => window.dispatchEvent(new CustomEvent('productos-cambiaron', { detail }));
 
   function crear() {
     fondo = document.createElement('div');
@@ -185,12 +185,12 @@ const PreciosRapidos = (() => {
       const boton = formEl.querySelector('[type=submit]');
       boton.disabled = true;
       try {
-        await DB.agregar(DB.STORES.PRODUCTOS, nueva);
+        const nuevoId = await DB.agregar(DB.STORES.PRODUCTOS, nueva);
         await cargar();
         pintar();
         cerrarFormulario();
         mensaje(`✓ ${nombre} agregada`);
-        avisar();
+        avisar({ nuevoId });
         const fila = [...listaEl.querySelectorAll('.precio-fila__nombre')].find((n) => n.textContent.startsWith(nombre));
         if (fila) { fila.parentElement.classList.add('guardado'); fila.scrollIntoView({ block: 'center' }); }
       } catch (err) {
@@ -211,13 +211,14 @@ const PreciosRapidos = (() => {
     fondo.querySelector('[data-abrir-form]').classList.remove('oculto');
   }
 
-  async function abrir() {
+  async function abrir({ nuevo = false } = {}) {
     if (!fondo) crear();
     await cargar();
     cerrarFormulario();
     pintar();
     fondo.classList.remove('oculto');
     fondo.querySelector('.precios-hoja').scrollTop = 0;
+    if (nuevo) abrirFormulario();
   }
 
   function cerrar() {

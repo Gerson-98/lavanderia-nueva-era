@@ -2,6 +2,28 @@
  * inicio.js — Pantalla de inicio con botones grandes (pages/inicio.html).
  */
 
+// Panel "qué hay pendiente": solo lee por índices (rápido aunque haya años de datos).
+async function cargarPendientes() {
+  const V = DB.STORES.VENTAS;
+  const [rec, lav, sec, lis, porCobrar] = await Promise.all(
+    ['recibido', 'lavando', 'secando', 'listo'].map((e) => DB.obtenerPorIndice(V, 'estado', e)).concat([DB.obtenerPorIndice(V, 'porCobrar', 1)])
+  );
+  const enProceso = [...rec, ...lav, ...sec, ...lis];
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const atrasados = enProceso.filter((v) => v.fechaEntrega && v.fechaEntrega < hoy.getTime()).length;
+  const suma = porCobrar.reduce((a, v) => a + (v.total || 0), 0);
+  const dinero = (n) => 'Q ' + Number(n).toLocaleString('es-GT', { maximumFractionDigits: 2 });
+  if (!enProceso.length && !porCobrar.length) return; // sin pendientes: el panel no estorba
+  document.getElementById('ip-proceso').textContent = String(enProceso.length);
+  document.getElementById('ip-listos').textContent = String(lis.length);
+  document.getElementById('ip-atrasados').textContent = String(atrasados);
+  document.getElementById('ip-atraso-wrap').classList.toggle('oculto', atrasados === 0);
+  document.querySelector('.inicio-pendientes__item--cobrar').classList.toggle('oculto', porCobrar.length === 0);
+  document.getElementById('ip-cobrar').textContent = dinero(suma);
+  document.getElementById('ip-cobrar-n').textContent = porCobrar.length === 1 ? '1 pedido por cobrar' : `${porCobrar.length} pedidos por cobrar`;
+  document.getElementById('inicio-pendientes').classList.remove('oculto');
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   const sesion = Auth.requerirSesion('../index.html');
   if (!sesion) return;
@@ -38,6 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   await cargarResumenHoy(esAdminInicio);
+  cargarPendientes().catch(() => {});
 });
 
 function formatearMoneda(monto) {
@@ -69,7 +92,7 @@ async function cargarResumenHoy(incluirVentas) {
     finHoy.setHours(23, 59, 59, 999);
 
     const ventasHoy = (await DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', inicioHoy.getTime(), finHoy.getTime()))
-      .filter((v) => !v.cancelada);
+      .filter((v) => !v.cancelada && v.porCobrar !== 1);
     const totalHoy = ventasHoy.reduce((acc, v) => acc + (v.total || 0), 0);
     document.getElementById('resumen-ventas-hoy').textContent = formatearMoneda(totalHoy);
   } catch (err) {

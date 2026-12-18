@@ -70,8 +70,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     return productos.filter((p) => normalizarTexto(p.nombre).includes(busqueda));
   }
 
+  // "Nuevo producto" usa la misma hoja que "✏️ Precios" de Vender (grupo
+  // elegido, precios por pieza si es por docena, sin pasos de más).
   document.getElementById('boton-nuevo-producto').addEventListener('click', () => {
-    abrirModal();
+    PreciosRapidos.abrir({ nuevo: true });
   });
 
   document.getElementById('boton-cancelar-modal').addEventListener('click', () => {
@@ -219,7 +221,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       cerrarModal();
-      await cargarProductos();
+      window.addEventListener('productos-cambiaron', () => cargarProductos());
+  await cargarProductos();
     } catch (err) {
       mostrarErrorProducto('No se pudo guardar el producto.');
     } finally {
@@ -285,7 +288,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   async function cargarProductos() {
     const productos = await DB.obtenerTodos(DB.STORES.PRODUCTOS);
-    productos.sort((a, b) => a.nombre.localeCompare(b.nombre));
+    // Mismo orden que en Vender: por grupo y luego como se fueron agregando.
+    const ordenGrupo = ['Ropa', 'Ropa de cama', 'Zapatos'];
+    const pos = (p) => { const i = ordenGrupo.indexOf((p.categoria || '').trim()); return i === -1 ? 99 : i; };
+    productos.sort((a, b) => pos(a) - pos(b) || a.id - b.id);
     todosLosProductos = productos;
     actualizarDatalistCategorias(todosLosProductos);
     renderizarLista(filtrarPorBusqueda(todosLosProductos, buscadorEl.value));
@@ -393,7 +399,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         urlsListaActivas.push(urlMiniatura);
         htmlMiniatura = `<img class="tarjeta-producto__miniatura" src="${urlMiniatura}" alt="" />`;
       } else {
-        htmlMiniatura = `<span class="tarjeta-producto__miniatura tarjeta-producto__miniatura--vacia">🧺</span>`;
+        htmlMiniatura = `<span class="tarjeta-producto__miniatura tarjeta-producto__miniatura--vacia">${Iconos.de(producto)}</span>`;
       }
 
       tarjeta.innerHTML = `

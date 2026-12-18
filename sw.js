@@ -13,6 +13,8 @@ const ARCHIVOS_ESTATICOS = [
   './js/auth.js',
   './js/datos-iniciales.js',
   './js/precios-rapidos.js',
+  './js/iconos.js',
+  './js/cobro-pendiente.js',
   './js/shell.js',
   './js/pin.js',
   './js/app.js',

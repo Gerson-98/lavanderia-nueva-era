@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'LavanderiaDB';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 const STORES = {
   USUARIOS: 'usuarios',
@@ -121,11 +121,13 @@ function abrirDB() {
         db.createObjectStore(STORES.AJUSTES, { keyPath: 'id' });
       }
 
+      // v8: 'porCobrar' (valor 1 solo mientras la venta está sin pagar; al cobrarla
+      // se borra el campo y sale del índice). Las claves booleanas no se pueden indexar.
       // v7: índices para NO leer todas las ventas en cada pantalla (la app
       // acumula años de datos). Se agregan también a bases ya existentes.
       const tx = event.target.transaction;
       const ventasStore = tx.objectStore(STORES.VENTAS);
-      ['cajaId', 'estado', 'clienteId', 'usuarioId'].forEach((campo) => {
+      ['cajaId', 'estado', 'clienteId', 'usuarioId', 'porCobrar'].forEach((campo) => {
         if (!ventasStore.indexNames.contains(campo)) ventasStore.createIndex(campo, campo, { unique: false });
       });
     };

@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     tarjeta: 'Tarjeta',
     deposito: 'Depósito',
     pedidosya: 'Pedidos Ya',
+    pendiente: 'Por cobrar',
   };
 
   const cacheUsuarios = new Map();
@@ -336,7 +337,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const indice = todasLasVentas.findIndex((v) => v.id === venta.id);
     if (indice !== -1) todasLasVentas[indice] = ventaActualizada;
-    ventasActivas = todasLasVentas.filter((v) => !v.cancelada);
+    // Los totales de dinero cuentan solo lo cobrado (lo "por cobrar" aún no es dinero).
+    ventasActivas = todasLasVentas.filter((v) => !v.cancelada && v.porCobrar !== 1);
 
     actualizarTarjetasResumen();
     actualizarResumenMetodosPago();
@@ -704,7 +706,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const hasta = Math.max(finDeMes().getTime(), finDeSemana().getTime(), r.fin.getTime());
     if (rangoCargado && desde >= rangoCargado.desde && hasta <= rangoCargado.hasta) return;
     todasLasVentas = await DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', desde, hasta);
-    ventasActivas = todasLasVentas.filter((v) => !v.cancelada);
+    // Los totales de dinero cuentan solo lo cobrado (lo "por cobrar" aún no es dinero).
+    ventasActivas = todasLasVentas.filter((v) => !v.cancelada && v.porCobrar !== 1);
     rangoCargado = { desde, hasta };
   }
 

@@ -15,6 +15,8 @@ navegador de la tablet (IndexedDB). Sin servidor, sin frameworks, sin paso de bu
 | `js/shell.js` | Menú, cerrar sesión, protección anti doble toque (todas las páginas) |
 | `js/datos-iniciales.js` | Lista de precios inicial. Para que una prenda nueva llegue también a tablets que ya tienen cuenta, agrégala a `CATALOGO` y a `NUEVAS_POR_VERSION` subiendo `VERSION_CATALOGO` (solo agrega si no existe ese nombre; nunca cambia precios) |
 | `js/precios-rapidos.js` | Hoja "✏️ Precios" de Vender: editar precios (se guardan solos) y agregar prendas |
+| `js/iconos.js` | `Iconos.de(prenda)`: ícono por nombre (o `p.icono`, o el del grupo). Único lugar: Vender, carrito y Productos lo usan |
+| `js/cobro-pendiente.js` | Modal para cobrar un pedido que se dejó "paga después" (se usa desde Pedidos) |
 | `sw.js`, `js/registrar-sw.js` | Modo sin internet |
 | `css/styles.css` | Estilos (las reglas más abajo en el archivo sobrescriben a las de arriba) |
 
@@ -50,3 +52,6 @@ navegador de la tablet (IndexedDB). Sin servidor, sin frameworks, sin paso de bu
 - `ventas`: `estado` (`recibido → lavando → secando → listo → entregado`), `cajaId`, `clienteId`, `clienteNombre`. Sin `estado` = entregado (datos viejos).
 - Cada línea de venta guarda el nombre completo (`Camisas (media docena) · Lavado`) y el precio de ese momento, así cambiar precios no altera el historial.
 - Respaldo: pantalla *Respaldo* exporta/importa todo en un JSON. Los datos viven solo en esa tablet: hacer respaldo seguido.
+- **Pago después:** la venta se guarda con `metodoPago:'pendiente'` y `porCobrar:1` (campo numérico porque IndexedDB no indexa booleanos). Al cobrarla (`CobroPendiente`) se quita `porCobrar`, se fija `metodoPago`, `cajaId` de la caja abierta, `fecha`/`fechaPago` = ahora y se conserva `fechaPedido`. Lo "por cobrar" **no** cuenta en caja, Reportes ni "ventas de hoy" hasta que se cobra. En Pedidos se lee por el índice `porCobrar`.
+- `fechaEntrega` (inicio del día prometido), `fechaPedido`, `clienteTelefono` (para el botón de WhatsApp/llamar en Pedidos).
+- Prendas sin grupo salen en el filtro **Otros** de Vender; el grupo es obligatorio al agregar.

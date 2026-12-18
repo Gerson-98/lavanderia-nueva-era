@@ -245,7 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return 'Q ' + monto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const etiquetasMetodoPago = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', pedidosya: 'Pedidos Ya' };
+  const etiquetasMetodoPago = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
 
   async function abrirHistorialCliente(cliente) {
     tituloHistorialCliente.textContent = `Ventas de ${cliente.nombre}`;

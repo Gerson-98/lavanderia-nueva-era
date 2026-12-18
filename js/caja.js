@@ -87,7 +87,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     errorAbrirCaja.classList.remove('visible');
 
-    const monto = parseFloat(campoMontoInicial.value);
+    // Vacío = Q 0 (abrir sin efectivo es normal).
+    const monto = campoMontoInicial.value.trim() === '' ? 0 : parseFloat(campoMontoInicial.value);
     if (isNaN(monto) || monto < 0) {
       mostrarError(errorAbrirCaja, 'El monto inicial debe ser un número válido.');
       return;
@@ -117,7 +118,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
 
       formAbrirCaja.reset();
-      await cargarEstadoCaja();
+      // Caja abierta: lo siguiente es vender.
+      window.location.href = 'venta.html';
+      return;
     } catch (err) {
       mostrarError(errorAbrirCaja, 'No se pudo abrir la caja.');
     } finally {
@@ -546,7 +549,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (venta.cancelada) fila.classList.add('fila-venta-cancelada');
 
       const tipoVenta = venta.esPedidosYa ? 'Pedidos Ya' : venta.esDomicilio ? 'Domicilio' : 'Local';
-      const nombresMetodo = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', pedidosya: 'Pedidos Ya' };
+      const nombresMetodo = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
       const metodo = nombresMetodo[venta.metodoPago] || '—';
       const etiquetaCancelada = venta.cancelada
         ? '<span class="etiqueta-venta-cancelada" title="Venta cancelada">Cancelada</span>'

@@ -35,8 +35,8 @@
       <div id="aviso-caja-cerrada" class="aviso-caja-cerrada oculto">
         <span class="icono">🔒</span>
         <h2>No hay una caja abierta</h2>
-        <p>Antes de registrar ventas, alguien debe abrir la caja del turno (contar el efectivo inicial).</p>
-        <a href="caja.html" class="boton boton-primario boton-ancho-auto">Ir a abrir caja</a>
+        <p>Para vender, primero se abre la caja: es contar el efectivo que hay en el cajón para dar vuelto. Si no hay, se abre con Q 0. Toma un minuto.</p>
+        <a href="caja.html" class="boton boton-primario boton-ancho-auto">Abrir caja</a>
       </div>
 
       <div class="venta-layout" id="venta-layout">
@@ -144,8 +144,22 @@
             <button type="button" class="chip-entrega oculto" data-tipo="pedidosya">🛍️ Pedidos Ya</button>
           </div>
 
-          <div class="campo campo--compacto campo-cliente">
-            <label for="venta-cliente-select">👤 Cliente (opcional)</label>
+          <!-- Cliente de mostrador: un solo campo (se autocompleta con clientes guardados) -->
+          <div id="campo-nombre-rapido">
+            <div class="campo campo--compacto">
+              <label for="venta-nombre-rapido">👤 Nombre del cliente</label>
+              <input type="text" id="venta-nombre-rapido" list="lista-clientes" maxlength="60" placeholder="Ej. Señora Carmen" autocomplete="off" />
+              <datalist id="lista-clientes"></datalist>
+            </div>
+            <div class="campo campo--compacto">
+              <label for="venta-cliente-tel">📱 WhatsApp o teléfono <small>(para avisarle cuando esté lista)</small></label>
+              <input type="tel" id="venta-cliente-tel" inputmode="tel" maxlength="20" placeholder="Ej. 5555 1234" autocomplete="off" />
+            </div>
+          </div>
+
+          <!-- Solo con "A domicilio": elegir un cliente guardado rellena sus datos -->
+          <div class="campo campo--compacto campo-cliente oculto" id="campo-cliente-select">
+            <label for="venta-cliente-select">👤 Cliente guardado (opcional)</label>
             <div class="fila-campo-mas-boton fila-campo-mas-boton--compacta">
               <select id="venta-cliente-select" class="select-compacto">
                 <option value="">— Sin cliente —</option>
@@ -155,9 +169,14 @@
             <small id="venta-cliente-telefono" class="venta-cliente-telefono oculto"></small>
           </div>
 
-          <div class="campo campo--compacto" id="campo-nombre-rapido">
-            <label for="venta-nombre-rapido">✏️ ¿A nombre de quién? (si no es cliente guardado)</label>
-            <input type="text" id="venta-nombre-rapido" maxlength="60" placeholder="Ej. Doña Rosa" autocomplete="off" />
+          <div class="campo campo--compacto" id="campo-entrega-dia">
+            <label>📅 ¿Para cuándo?</label>
+            <div class="entrega-dias" id="entrega-dias" role="group" aria-label="Para cuándo">
+              <button type="button" class="chip-dia" data-dias="0">Hoy</button>
+              <button type="button" class="chip-dia activo" data-dias="1">Mañana</button>
+              <button type="button" class="chip-dia" data-dias="2">En 2 días</button>
+              <button type="button" class="chip-dia" data-dias="3">En 3 días</button>
+            </div>
           </div>
 
           <div id="pedidosya-campos" class="domicilio-campos oculto">
@@ -209,7 +228,9 @@
             <button type="button" class="chip-pago" data-metodo="efectivo"><span aria-hidden="true">💵</span>Efectivo</button>
             <button type="button" class="chip-pago" data-metodo="tarjeta"><span aria-hidden="true">💳</span>Tarjeta</button>
             <button type="button" class="chip-pago" data-metodo="deposito"><span aria-hidden="true">🏦</span>Depósito</button>
+            <button type="button" class="chip-pago chip-pago--despues" data-metodo="pendiente"><span aria-hidden="true">⏳</span>Paga después</button>
           </div>
+          <p class="nota-pedidosya oculto" id="aviso-pago-despues">Se recibe la ropa ahora y se cobra al entregarla. Queda en <strong>Pedidos → Por cobrar</strong>. Hace falta el nombre del cliente.</p>
 
           <div id="campo-efectivo-recibido" class="campo campo--compacto oculto">
             <label for="efectivo-recibido">¿Con cuánto paga?</label>
@@ -338,6 +359,7 @@
   <script src="../js/shell.js"></script>
   <script src="../js/pin.js"></script>
   <script src="../js/impresora-ble.js"></script>
+  <script src="../js/iconos.js"></script>
   <script src="../js/datos-iniciales.js"></script>
   <script src="../js/precios-rapidos.js"></script>
   <script src="../js/venta.js"></script>

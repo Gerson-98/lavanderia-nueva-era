@@ -3107,3 +3107,71 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .prenda__cabeza { gap: 10px; }
 .prenda .tarjeta-venta-producto__badge { top: 8px; right: 8px; }
 .prenda.en-pedido .prenda__titulo .prenda__nombre { padding-right: 24px; }
+
+/* =====================================================================
+   v10 — pago después, entrega, avisos, inicio útil, ajustes visuales
+   ===================================================================== */
+
+/* Cobro: forma de pago (4 opciones) y día de entrega */
+.metodo-pago { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+.chip-pago--despues { border-style: dashed; }
+.chip-pago--despues.activo { background: #b45309; border-color: #b45309; border-style: solid; }
+.entrega-dias { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip-dia { flex: 1 1 0; min-width: 72px; min-height: 46px; padding: 0 8px; border: 1.5px solid var(--color-borde); border-radius: 12px; background: var(--color-fondo); color: var(--color-texto); font-size: 15px; font-weight: 800; cursor: pointer; }
+.chip-dia.activo { background: var(--color-primario); border-color: var(--color-primario); color: #fff; }
+.campo label small { font-weight: 600; color: var(--color-texto-suave); }
+.recibo-por-cobrar { color: #b45309; font-weight: 900; }
+.recibo-entrega { margin-top: 2px; }
+
+/* Cobrar un pedido que se dejó por cobrar */
+.cobro-pend { max-width: 460px; }
+.cobro-pend h3 { margin: 0 0 2px; font-size: 24px; font-weight: 900; padding-right: 48px; }
+.cp-quien { margin: 0 0 12px; color: var(--color-texto-suave); font-weight: 700; }
+.cp-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 16px; margin-bottom: 14px; border-radius: 14px; background: var(--color-primario-suave); }
+.cp-total strong { font-size: 30px; font-weight: 900; color: var(--color-acento-oscuro); }
+.cp-sin { width: 100%; margin-top: 10px; min-height: 50px; }
+
+/* Pedidos */
+.pedidos-estados { flex-wrap: wrap; overflow: visible; scrollbar-width: none; }
+.pedidos-estados::-webkit-scrollbar { display: none; }
+#buscador-pedidos { width: 100%; max-width: 420px; margin: 0 0 12px; }
+.pedidos-resumen { grid-column: 1 / -1; padding: 12px 16px; border-radius: 14px; background: #fff4de; color: #7a4a05; font-size: 17px; }
+.pedido__cobrar-aviso { align-self: flex-start; padding: 4px 12px; border-radius: 99px; background: #fff4de; color: #92400e; font-weight: 800; font-size: 14px; }
+.pedido__entrega { align-self: flex-start; padding: 3px 10px; border-radius: 10px; font-size: 14px; font-weight: 800; background: #eef2f6; color: var(--color-texto-suave); }
+.pedido__entrega--hoy { background: #fff1d6; color: #92400e; }
+.pedido__entrega--atrasado { background: #fee2e2; color: #b42318; }
+.pedido__contacto { display: flex; gap: 8px; margin-top: 4px; }
+.pedido__contacto .boton { margin: 0; min-height: 50px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+.pedido__contacto .boton:first-child { flex: 1; background: #dcfce9; color: #14532d; }
+.pedido__llamar { width: 54px; padding: 0; }
+.pedido__cobrar { min-height: 54px; background: #b45309; padding: 0 14px; font-size: 16px; }
+.pedido__acciones { flex-wrap: wrap; }
+
+/* Inicio: qué hay pendiente */
+.inicio-pendientes { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; padding: 14px; border-radius: 20px; background: #fff; box-shadow: var(--sombra); text-decoration: none; color: var(--color-texto); }
+.inicio-pendientes.oculto { display: none; }
+.inicio-pendientes__item { flex: 1 1 120px; display: flex; flex-direction: column; padding: 10px 14px; border-radius: 14px; background: var(--color-primario-suave); }
+.inicio-pendientes__item strong { font-size: 28px; font-weight: 900; line-height: 1.1; }
+.inicio-pendientes__item span { font-size: 14px; font-weight: 700; color: var(--color-texto-suave); }
+.inicio-pendientes__item--listo { background: #dcfce9; }
+.inicio-pendientes__item--atraso { background: #fee2e2; }
+.inicio-pendientes__item--atraso strong { color: #b42318; }
+.inicio-pendientes__item--cobrar { background: #fff4de; }
+.inicio-pendientes__item.oculto { display: none; }
+
+/* Prenda recién agregada */
+.prenda--nueva { animation: prenda-nueva 2.4s ease; }
+@keyframes prenda-nueva { 0%, 55% { box-shadow: 0 0 0 4px #34c27a; background: #dcfce9; } 100% { box-shadow: none; } }
+
+/* Tablet 1024 (o menos): buscador + Precios arriba, grupos debajo (no se tapan) */
+@media (max-width: 1180px) {
+  .venta-barra { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .buscador-productos { order: 0; width: 100%; }
+  .boton-precios { order: 1; }
+  .venta-categorias { order: 2; grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .pedido__contacto .boton { font-size: 14px; }
+  .inicio-pendientes__item { flex-basis: 45%; }
+}
+@media (max-width: 480px) { .chip-dia { min-width: 0; padding: 0 4px; font-size: 14px; } }
