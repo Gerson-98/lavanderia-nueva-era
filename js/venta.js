@@ -425,8 +425,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       tarjeta.className = 'tarjeta-venta-producto prenda';
       tarjeta.dataset.productoId = String(producto.id);
       tarjeta.innerHTML = `
-        <span class="prenda__nombre"></span>
-        ${producto.porDocena ? '<span class="prenda__unidad">por docena</span>' : ''}
+        <span class="prenda__cabeza">
+          <span class="prenda__icono" aria-hidden="true">${iconoDe(producto)}</span>
+          <span class="prenda__titulo">
+            <span class="prenda__nombre"></span>
+            ${producto.porDocena ? '<span class="prenda__unidad">por docena</span>' : ''}
+          </span>
+        </span>
         <span class="prenda__precios">
           <span>Lavar <b>${monedaCorta(precioLavado(producto))}</b></span>
           <span>Secar <b>${monedaCorta(precioSecado(producto))}</b></span>
@@ -438,6 +443,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     grillaEl.appendChild(frag);
     actualizarBadges();
+  }
+
+  // Ícono propio de cada prenda (por palabras del nombre). Si no coincide
+  // ninguna, se usa el de su grupo. Una prenda nueva toma su ícono sola.
+  const ICONOS = [
+    [/niñ|bebe|bebé/, '👶'], [/saco|traje|blazer/, '🤵'], [/camis/, '👔'], [/pantal|jean/, '👖'],
+    [/blanc/, '🤍'], [/interior|calzon/, '🩲'], [/calcet/, '🧦'], [/toall/, '🛁'], [/mantel/, '🍽️'],
+    [/edred|cobij|frazad/, '🛏️'], [/cubrecam|sabana|sábana/, '🛌'], [/cortin/, '🪟'], [/almohad/, '💤'],
+    [/zapat|tenis/, '👟'], [/vestid/, '👗'], [/chumpa|chaquet|abrigo|sueter|suéter/, '🧥'], [/peluch/, '🧸'],
+    [/mochil/, '🎒'], [/gorr/, '🧢'], [/ropa/, '👕'],
+  ];
+  function iconoDe(p) {
+    if (p.icono) return p.icono;
+    const n = normalizarTexto(p.nombre);
+    const hit = ICONOS.find(([re]) => re.test(n) || re.test(String(p.nombre).toLowerCase()));
+    return hit ? hit[1] : infoCategoria(p.categoria).emoji;
   }
 
   function monedaCorta(n) {
@@ -524,7 +545,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function abrirArmador(producto) {
     const info = infoCategoria(producto.categoria);
     armado = { producto, info, presentacion: presentacionDe(producto), notas: new Set(), cantidad: 1 };
-    armadorNombreEl.textContent = producto.nombre;
+    armadorNombreEl.innerHTML = `<span class="hoja-prenda__icono" aria-hidden="true">${iconoDe(producto)}</span><span></span>`;
+    armadorNombreEl.lastChild.textContent = producto.nombre;
     armadorNotaEl.value = '';
     armadorNotasEl.open = false;
 
