@@ -193,7 +193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       ${v.porCobrar === 1 ? `<div class="pedido__cobrar-aviso">⏳ Por cobrar · ${dinero(v.total)}</div>` : ''}
       <div class="pedido__cliente">${nom ? '👤 ' + esc(nom) : 'Cliente de mostrador'}${v.clienteTelefono ? ` · ${esc(v.clienteTelefono)}` : ''}</div>
-      <div class="pedido__meta">${hace(v.fechaPedido || v.fecha)} · ${piezas} ${piezas === 1 ? 'servicio' : 'servicios'}${urgente ? ' · ⚡ Urgente' : ''}${v.esDomicilio ? ' · 🛵 Domicilio' : ''}</div>
+      <div class="pedido__meta">${hace(v.fechaPedido || v.fecha)} · ${piezas} ${piezas === 1 ? 'artículo' : 'artículos'}${urgente ? ' · ⚡ Urgente' : ''}${v.esDomicilio ? ' · 🛵 Domicilio' : ''}</div>
       ${entrega ? `<div class="pedido__entrega pedido__entrega--${entrega.clase}">${entrega.texto}</div>` : ''}
       <div class="pedido__lineas">${resumen}</div>
       <div class="pedido__pie">

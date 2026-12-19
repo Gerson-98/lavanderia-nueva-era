@@ -3213,3 +3213,9 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .pedido__contacto { flex-wrap: wrap; }
 .pedido__contacto .boton-whatsapp-mini { flex: 1 1 160px; background: #dcfce9; color: #14532d; }
 .pedido__comprobante { width: 54px; padding: 0; font-size: 20px; }
+
+/* Pedidos: "Cobrar" siempre primero y ancho; el botón de regresar, discreto */
+.pedido__acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-items: center; }
+.pedido__cobrar { order: -1; flex: 1 1 150px; }
+.pedido__siguiente { flex: 1 1 150px; }
+.pedido__atras { order: 5; flex: 0 0 auto; min-width: 48px; }

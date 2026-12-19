@@ -77,6 +77,9 @@ const Recibo = (() => {
   }
 
   // ------------------------------------------------------------ HTML
+  // El día de entrega se imprime mientras el pedido siga pendiente (también en el recibo de pago inmediato).
+  const verEntrega = (d, recoger) => !!d.fechaEntrega && (recoger || d.estado !== 'entregado');
+
   function html(d, tipo) {
     const recoger = tipo === 'recoger';
     const fecha = new Date(d.fechaPedido && recoger ? d.fechaPedido : d.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' });
@@ -96,7 +99,7 @@ const Recibo = (() => {
       <p class="recibo-meta">${recoger ? 'Recibido' : ''} ${fecha}</p>
       <p class="recibo-meta">${recoger ? 'Pedido' : 'Recibo'} #${d.numeroRecibo}${d.cajero ? ' · Atendió: ' + esc(d.cajero) : ''}</p>
       <hr class="recibo-separador" />
-      ${recoger && d.fechaEntrega ? `<div class="recibo-recoger"><span>📅 Pase a recogerla</span><strong>${esc(textoEntrega(d.fechaEntrega, d.entregaConHora))}</strong></div>` : ''}
+      ${verEntrega(d, recoger) ? `<div class="recibo-recoger"><span>📅 ${recoger ? 'Pase a recogerla' : 'Pase a recoger su ropa'}</span><strong>${esc(textoEntrega(d.fechaEntrega, d.entregaConHora))}</strong></div>` : ''}
       <div class="recibo-lineas">${filas}</div>
       ${envio}
       <hr class="recibo-separador" />
@@ -118,7 +121,7 @@ const Recibo = (() => {
     const recoger = tipo === 'recoger';
     const W = 384, M = 24, ESC_ = 1.5;
     const dirLineas = d.direccionNegocio ? ImpresoraBLE.partirTexto(d.direccionNegocio, 44) : [];
-    const entregaTxt = recoger && d.fechaEntrega ? ImpresoraBLE.partirTexto(textoEntrega(d.fechaEntrega, d.entregaConHora), 26) : [];
+    const entregaTxt = verEntrega(d, recoger) ? ImpresoraBLE.partirTexto(textoEntrega(d.fechaEntrega, d.entregaConHora), 26) : [];
     const domLineas = d.esDomicilio ? [d.clienteNombre, d.clienteTelefono, d.clienteDireccion, d.telefonoAlterno && 'Tel. alterno: ' + d.telefonoAlterno, d.notasEntrega].filter(Boolean) : [];
     const notas = (d.lineas || []).filter((l) => l.nota).length;
     let alto = 250 + dirLineas.length * 20 + (d.telefonoNegocio ? 20 : 0) + (d.lineas || []).length * 24 + notas * 16 + 70;
@@ -153,7 +156,7 @@ const Recibo = (() => {
     linea(); y += 12;
 
     if (entregaTxt.length) {
-      centro('PASE A RECOGERLA', 'bold 13px sans-serif'); y += 22;
+      centro(recoger ? 'PASE A RECOGERLA' : 'PASE A RECOGER SU ROPA', 'bold 13px sans-serif'); y += 22;
       entregaTxt.forEach((t) => { centro(t, 'bold 20px sans-serif'); y += 26; });
       y += 8; linea(); y += 12;
     }
