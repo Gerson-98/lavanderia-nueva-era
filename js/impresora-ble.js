@@ -96,7 +96,7 @@ const ImpresoraBLE = (() => {
   }
 
   // Herramientas para armar un ticket ESC/POS (compartidas por el recibo del
-  // cliente y el ticket de cocina).
+  // cliente y el comprobante para recoger).
   function nuevoTicket() {
     const bytes = [];
     const crudo = (...b) => bytes.push(...b);
@@ -235,59 +235,6 @@ const ImpresoraBLE = (() => {
     return new Uint8Array(bytes);
   }
 
-  // Segundo ticket de cada impresión: para la cocina. Sin título, sin datos del
-  // negocio, del cliente ni método de pago; solo lo necesario para preparar el
-  // pedido: número de recibo y tipo en una línea, fecha y hora, y luego
-  // productos, cantidades, precios y total. Ahorra papel frente a repetir el
-  // recibo completo.
-  function construirTicketCocina(venta) {
-    const { bytes, fila, alinear, negrita, grande, separador, cortar } = nuevoTicket();
-    const tipoPedido = venta.esPedidosYa ? 'PEDIDOS YA' : venta.esDomicilio ? 'A DOMICILIO' : 'LOCAL';
-
-    alinear(1);
-    negrita(true);
-    grande(true);
-    // Todo en una sola línea ("Recibo #12 A DOMICILIO"). En tamaño doble caben
-    // 24 caracteres; si algún día no cupiera, se parte en dos líneas.
-    const encabezado = `Recibo #${venta.numeroRecibo} ${tipoPedido}`;
-    if (encabezado.length <= COLUMNAS / 2) {
-      fila(encabezado);
-    } else {
-      fila(`Recibo #${venta.numeroRecibo}`);
-      fila(tipoPedido);
-    }
-    grande(false);
-    negrita(false);
-    fila(new Date(venta.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' }));
-    alinear(0);
-    separador();
-
-    negrita(true);
-    for (const l of venta.lineas) {
-      const extra = l.extra || 0;
-      const subtotal = (l.precio + extra) * l.cantidad;
-      fila(linea2(`${l.cantidad} x ${l.nombre}`, formatearMoneda(subtotal)));
-      if (extra > 0) fila(`  (${formatearMoneda(l.precio)} + ${formatearMoneda(extra)} extra)`);
-      // La nota (ej. "sin azucar") es parte de lo que la cocina debe preparar.
-      if (l.nota) envolver(`  Nota: ${l.nota}`).forEach(fila);
-    }
-    negrita(false);
-    if (venta.esDomicilio && venta.costoEnvio > 0) {
-      fila(linea2('Envio a domicilio', formatearMoneda(venta.costoEnvio)));
-    }
-    separador();
-
-    negrita(true);
-    grande(true);
-    const montoTotal = formatearMoneda(venta.total);
-    fila('Total' + ' '.repeat(Math.max(COLUMNAS / 2 - 5 - montoTotal.length, 1)) + montoTotal);
-    grande(false);
-    negrita(false);
-    cortar();
-
-    return new Uint8Array(bytes);
-  }
-
   async function enviar(datos) {
     const c = await conectar();
     for (let i = 0; i < datos.length; i += TAM_PAQUETE) {
@@ -301,18 +248,6 @@ const ImpresoraBLE = (() => {
     }
   }
 
-  // Cada ticket termina con avance y corte, así que concatenarlos da tickets
-  // separados en una sola conexión.
-  function unir(...tickets) {
-    const todo = new Uint8Array(tickets.reduce((n, tk) => n + tk.length, 0));
-    let posicion = 0;
-    for (const tk of tickets) {
-      todo.set(tk, posicion);
-      posicion += tk.length;
-    }
-    return todo;
-  }
-
   // Acepta la venta o una promesa de la venta. La conexión se inicia primero y
   // de forma síncrona: Web Bluetooth solo deja elegir la impresora dentro del
   // toque del usuario, así que no puede haber ningún await (por ejemplo, leer
@@ -320,10 +255,8 @@ const ImpresoraBLE = (() => {
   async function imprimir(ventaOPromesa) {
     const conexion = conectar();
     const [venta] = await Promise.all([ventaOPromesa, conexion]);
-    // 1.º recibo para el cliente, 2.º ticket para la cocina.
-    // Comprobante para recoger: un solo papel. Venta pagada: recibo + ticket de apoyo.
-    if (venta.tipoRecibo === 'recoger') await enviar(construirComprobante(venta));
-    else await enviar(unir(construirRecibo(venta), construirTicketCocina(venta)));
+    // Un solo papel: comprobante para recoger (por cobrar) o recibo de pago.
+    await enviar(venta.tipoRecibo === 'recoger' ? construirComprobante(venta) : construirRecibo(venta));
   }
 
   // Parte un texto en líneas de máximo `max` caracteres (para el recibo en imagen).
@@ -340,5 +273,5 @@ const ImpresoraBLE = (() => {
     return salida;
   }
 
-  return { disponible, imprimir, partirTexto, construirRecibo, construirTicketCocina };
+  return { disponible, imprimir, partirTexto, construirRecibo, construirComprobante };
 })();
