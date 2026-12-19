@@ -47,14 +47,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const efectivoRecibidoEl = document.getElementById('efectivo-recibido');
   const resultadoVueltoEl = document.getElementById('resultado-vuelto');
 
-  const fondoRecibo = document.getElementById('fondo-recibo');
-  const reciboContenidoEl = document.getElementById('recibo-contenido');
-  const reciboCanvas = document.getElementById('recibo-canvas');
-  const botonCompartirRecibo = document.getElementById('boton-compartir-recibo');
-  const botonImprimirDirecto = document.getElementById('boton-imprimir-directo');
-  const botonNuevaVenta = document.getElementById('boton-nueva-venta');
-  const enlaceDescargaRecibo = document.getElementById('enlace-descarga-recibo');
-  let ultimaVentaParaRecibo = null;
 
   let productos = [];
   let categoriaActiva = 'Todos';
@@ -74,7 +66,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       direccionNegocio = '';
     }
   }
-  let ultimoReciboBlob = null;
   let clientes = [];
 
   // ---------- Entrega: mostrador o domicilio ----------
@@ -130,6 +121,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   // él (y se trae su teléfono); si no, se usa solo como nombre de esta venta.
   const nombreRapidoEl = document.getElementById('venta-nombre-rapido');
   const telRapidoEl = document.getElementById('venta-cliente-tel');
+  // "carmen villatoro" se guarda como "Carmen Villatoro" (solo al salir del campo).
+  nombreRapidoEl.addEventListener('blur', () => {
+    nombreRapidoEl.value = nombreRapidoEl.value.trim().replace(/\s+/g, ' ').replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  });
   nombreRapidoEl.addEventListener('input', () => {
     const q = normalizarTexto(nombreRapidoEl.value.trim());
     const coincidencias = q ? clientes.filter((c) => normalizarTexto(c.nombre || '') === q) : [];
@@ -141,22 +136,51 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (cliente && cliente.telefono && !telRapidoEl.value.trim()) telRapidoEl.value = cliente.telefono;
   });
 
-  // Entrega: ¿para cuándo?
-  let diasEntrega = 1;
+  // Entrega: ¿para cuándo? Chips (hoy, mañana, 2 días, 3 días) o "Otro día"
+  // con fecha exacta, y una hora opcional ("pasaré mañana a las 2 pm").
+  let diasEntrega = 1; // 0..3, o 'otro'
+  const entregaFechaEl = document.getElementById('entrega-fecha');
+  const entregaHoraEl = document.getElementById('entrega-hora');
+  const entregaOtroWrap = document.getElementById('entrega-otro-wrap');
+  function fechaLocalISO(d) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
   document.querySelectorAll('.chip-dia').forEach((chip) => {
     chip.addEventListener('click', () => {
-      diasEntrega = parseInt(chip.dataset.dias, 10);
+      diasEntrega = chip.dataset.dias === 'otro' ? 'otro' : parseInt(chip.dataset.dias, 10);
       document.querySelectorAll('.chip-dia').forEach((c) => c.classList.toggle('activo', c === chip));
+      entregaOtroWrap.classList.toggle('oculto', diasEntrega !== 'otro');
+      if (diasEntrega === 'otro') {
+        entregaFechaEl.min = fechaLocalISO(new Date());
+        if (!entregaFechaEl.value) entregaFechaEl.value = fechaLocalISO(new Date(Date.now() + 7 * 864e5));
+      }
     });
   });
+  // Devuelve { ms, conHora } o null si falta la fecha.
   function fechaEntregaElegida() {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + diasEntrega);
-    return d.getTime();
+    if (diasEntrega === 'otro') {
+      if (!entregaFechaEl.value) return null;
+      const [y, m, dia] = entregaFechaEl.value.split('-').map(Number);
+      d.setFullYear(y, m - 1, dia);
+    } else {
+      d.setDate(d.getDate() + diasEntrega);
+    }
+    const conHora = !!entregaHoraEl.value;
+    if (conHora) {
+      const [h, min] = entregaHoraEl.value.split(':').map(Number);
+      d.setHours(h, min, 0, 0);
+    }
+    return { ms: d.getTime(), conHora };
   }
-  function textoDiaEntrega(ms) {
-    return new Date(ms).toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });
+  function reiniciarEntrega() {
+    diasEntrega = 1;
+    document.querySelectorAll('.chip-dia').forEach((c) => c.classList.toggle('activo', c.dataset.dias === '1'));
+    entregaOtroWrap.classList.add('oculto');
+    entregaFechaEl.value = '';
+    entregaHoraEl.value = '';
   }
 
   function actualizarTelefonoClienteSeleccionado() {
@@ -1022,22 +1046,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  function etiquetaMetodoPago(metodo) {
-    switch (metodo) {
-      case 'efectivo':
-        return 'Efectivo';
-      case 'tarjeta':
-        return 'Tarjeta';
-      case 'deposito':
-        return 'Depósito';
-      case 'pedidosya':
-        return 'Pedidos Ya';
-      case 'pendiente':
-        return 'POR COBRAR (paga al recoger)';
-      default:
-        return '';
-    }
-  }
 
   function mostrarError(mensaje) {
     ventaErrorEl.textContent = mensaje;
@@ -1095,6 +1103,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       : domicilioNotasEl.value.trim();
     const nombreRapido = (document.getElementById('venta-nombre-rapido').value || '').trim();
     const clienteId = ventaClienteSelectEl.value ? parseInt(ventaClienteSelectEl.value, 10) : null;
+    const entrega = fechaEntregaElegida();
+    if (!entrega) {
+      mostrarError('Elige la fecha en que el cliente pasará por su ropa.');
+      entregaFechaEl.focus();
+      return;
+    }
     const telefonoRapido = (telRapidoEl.value || '').trim() || (clienteSeleccionado && !esDomicilio ? clienteSeleccionado.telefono || '' : '');
     if (metodoPago === 'pendiente') {
       const quien = esDomicilio ? nombreCliente : (clienteSeleccionado ? clienteSeleccionado.nombre : nombreRapido);
@@ -1126,7 +1140,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const costoEnvio = esDomicilio ? obtenerCostoEnvio() : 0;
       const total = calcularTotal();
       const fecha = Date.now();
-      const fechaEntrega = fechaEntregaElegida();
+      const fechaEntrega = entrega.ms;
+      const entregaConHora = entrega.conHora;
 
       // Cliente con nombre y teléfono que aún no está guardado: se guarda solo,
       // para que la próxima vez se autocomplete y se le pueda avisar.
@@ -1140,6 +1155,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         fecha,
         fechaPedido: fecha,
         fechaEntrega,
+        entregaConHora,
         ...(metodoPago === 'pendiente' ? { porCobrar: 1 } : {}),
         usuarioId: vendedor.id,
         metodoPago,
@@ -1174,26 +1190,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
       }
 
-      mostrarRecibo({
+      Recibo.abrir({
+        id: ventaId,
         numeroRecibo,
         fecha,
+        fechaPedido: fecha,
         cajero: vendedor.nombre,
         metodoPago,
+        porCobrar: metodoPago === 'pendiente' ? 1 : 0,
         lineas: carrito.slice(),
-        subtotal: calcularSubtotalProductos(),
         costoEnvio,
         total,
         esDomicilio,
         esPedidosYa,
         fechaEntrega,
+        entregaConHora,
         telefonoNegocio,
         direccionNegocio,
         clienteNombre: esPedidosYa ? nombrePedidosYa : (nombreCliente || (clienteSeleccionado ? clienteSeleccionado.nombre : nombreRapido)),
-        clienteTelefono: telefonoCliente,
+        clienteTelefono: esDomicilio ? telefonoCliente : telefonoRapido,
         clienteDireccion: direccionCliente,
         telefonoAlterno,
         notasEntrega,
-      });
+      }, { textoCerrar: 'Nueva venta' });
+      document.getElementById('fondo-cobro').classList.add('oculto');
 
       carrito = [];
       metodoPago = null;
@@ -1206,8 +1226,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       nombreRapidoEl.value = '';
       telRapidoEl.value = '';
       ventaClienteSelectEl.value = '';
-      diasEntrega = 1;
-      document.querySelectorAll('.chip-dia').forEach((c) => c.classList.toggle('activo', c.dataset.dias === '1'));
+      reiniciarEntrega();
       document.getElementById('aviso-pago-despues').classList.add('oculto');
       if (clienteIdFinal && clienteIdFinal !== clienteId) await cargarClientes();
       renderizarCarrito();
@@ -1215,356 +1234,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       mostrarError('No se pudo registrar la venta. Intenta de nuevo.');
     } finally {
       botonConfirmarEl.disabled = false;
-    }
-  });
-
-  // ---------- Recibo ----------
-
-  function mostrarRecibo(venta) {
-    ultimaVentaParaRecibo = venta;
-    const fechaTexto = new Date(venta.fecha).toLocaleString('es-GT', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-
-    let filasHtml = '';
-    venta.lineas.forEach((linea) => {
-      const extra = linea.extra || 0;
-      const subtotal = (linea.precio + extra) * linea.cantidad;
-      const nombreConExtra = extra > 0
-        ? `${escaparHtml(linea.nombre)} (+${formatearMoneda(extra)} extra c/u)`
-        : escaparHtml(linea.nombre);
-      const notaHtml = linea.nota
-        ? `<div class="recibo-linea-nota"><em>${escaparHtml(linea.nota)}</em></div>`
-        : '';
-      filasHtml += `
-        <div class="recibo-linea">
-          <span>${linea.cantidad} × ${nombreConExtra}</span>
-          <span>${formatearMoneda(subtotal)}</span>
-        </div>
-        ${notaHtml}
-      `;
-    });
-
-    const envioHtml =
-      venta.esDomicilio && venta.costoEnvio > 0
-        ? `<div class="recibo-linea"><span>Envío a domicilio</span><span>${formatearMoneda(venta.costoEnvio)}</span></div>`
-        : '';
-
-    const domicilioHtml = venta.esDomicilio
-      ? `
-        <div class="recibo-domicilio">
-          <strong>🛵 Entrega a domicilio</strong>
-          ${venta.clienteNombre ? `<div>${escaparHtml(venta.clienteNombre)}</div>` : ''}
-          ${venta.clienteTelefono ? `<div>${escaparHtml(venta.clienteTelefono)}</div>` : ''}
-          ${venta.clienteDireccion ? `<div>${escaparHtml(venta.clienteDireccion)}</div>` : ''}
-          ${venta.telefonoAlterno ? `<div>Tel. alterno: ${escaparHtml(venta.telefonoAlterno)}</div>` : ''}
-          ${venta.notasEntrega ? `<div><em>${escaparHtml(venta.notasEntrega)}</em></div>` : ''}
-        </div>
-      `
-      : '';
-
-    reciboContenidoEl.innerHTML = `
-      <h3 class="recibo-titulo">Lavandería Nueva Era</h3>
-      ${venta.direccionNegocio ? `<p class="recibo-meta">${escaparHtml(venta.direccionNegocio)}</p>` : ''}
-      ${venta.telefonoNegocio ? `<p class="recibo-meta">Tel: ${escaparHtml(venta.telefonoNegocio)}</p>` : ''}
-      <p class="recibo-meta">${fechaTexto}</p>
-      <p class="recibo-meta">Recibo #${venta.numeroRecibo}</p>
-      <p class="recibo-meta">Atendió: ${escaparHtml(venta.cajero)}</p>
-      <hr class="recibo-separador" />
-      <div class="recibo-lineas">${filasHtml}</div>
-      ${envioHtml}
-      <hr class="recibo-separador" />
-      <div class="recibo-total">
-        <span>Total</span>
-        <span>${formatearMoneda(venta.total)}</span>
-      </div>
-      <p class="recibo-metodo${venta.metodoPago === 'pendiente' ? ' recibo-por-cobrar' : ''}">${venta.metodoPago === 'pendiente' ? '⏳ ' : ''}Método de pago: ${etiquetaMetodoPago(venta.metodoPago)}</p>
-      ${venta.fechaEntrega ? `<p class="recibo-metodo recibo-entrega">📅 Recoger: <strong>${escaparHtml(textoDiaEntrega(venta.fechaEntrega))}</strong></p>` : ''}
-      ${domicilioHtml}
-      ${!venta.esDomicilio && !venta.esPedidosYa && venta.clienteNombre ? `<div class="recibo-domicilio"><strong>👤 Cliente:</strong> ${escaparHtml(venta.clienteNombre)}</div>` : ''}
-      ${venta.esPedidosYa ? `<div class="recibo-domicilio"><strong>🛍️ Pedidos Ya</strong><div>Cliente: ${escaparHtml(venta.clienteNombre || '')}</div></div>` : ''}
-      <p class="recibo-gracias">¡Gracias por su compra!</p>
-    `;
-
-    dibujarReciboCanvas(venta);
-
-    fondoRecibo.classList.remove('oculto');
-  }
-
-  function dibujarReciboCanvas(venta) {
-    const ancho = 384;
-    const margenX = 24;
-    const alturaLinea = 24;
-    const alturaNota = 16;
-    const tieneEnvio = venta.esDomicilio && venta.costoEnvio > 0;
-    let lineasDomicilio = venta.esDomicilio ? 3 : 0; // título + teléfono + dirección
-    if (venta.esDomicilio && venta.telefonoAlterno) lineasDomicilio += 1;
-    if (venta.esDomicilio && venta.notasEntrega) lineasDomicilio += 1;
-    let alturaFija = 220; // encabezado + separadores + total + pie
-    if (tieneEnvio) alturaFija += alturaLinea;
-    if (venta.esDomicilio) alturaFija += lineasDomicilio * 18 + 20;
-    if (venta.telefonoNegocio) alturaFija += 20;
-    const lineasDireccionNegocio = venta.direccionNegocio ? ImpresoraBLE.partirTexto(venta.direccionNegocio, 44) : [];
-    alturaFija += lineasDireccionNegocio.length * 20;
-    if (venta.esPedidosYa) alturaFija += 44;
-    const nombreMostrador = !venta.esDomicilio && !venta.esPedidosYa && venta.clienteNombre ? venta.clienteNombre : '';
-    if (nombreMostrador) alturaFija += 30;
-    if (venta.fechaEntrega) alturaFija += 26;
-    const cantidadNotas = venta.lineas.filter((l) => l.nota).length;
-    // Margen extra al final: sin esto, el corte automático de la impresora
-    // cae encima del último texto en vez de dejarlo completo antes de cortar.
-    const margenInferior = 70;
-    const alto = alturaFija + venta.lineas.length * alturaLinea + cantidadNotas * alturaNota + margenInferior;
-
-    // Se dibuja a 1.5x y se escala el contexto (no las coordenadas de abajo)
-    // para que la imagen final tenga ~576px de ancho — la resolución
-    // estándar de impresoras térmicas de 80mm a 203dpi — y se vea nítida
-    // al imprimirse, en vez de pixelada.
-    const escalaImpresion = 1.5;
-    reciboCanvas.width = ancho * escalaImpresion;
-    reciboCanvas.height = alto * escalaImpresion;
-
-    const ctx = reciboCanvas.getContext('2d');
-    ctx.scale(escalaImpresion, escalaImpresion);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, ancho, alto);
-    ctx.fillStyle = '#000000';
-    ctx.textBaseline = 'top';
-
-    let y = 20;
-
-    ctx.font = 'bold 20px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Lavandería Nueva Era', ancho / 2, y);
-    y += 30;
-
-    ctx.font = '13px sans-serif';
-    for (const lineaDireccion of lineasDireccionNegocio) {
-      ctx.fillText(lineaDireccion, ancho / 2, y);
-      y += 20;
-    }
-
-    if (venta.telefonoNegocio) {
-      ctx.fillText(`Tel: ${venta.telefonoNegocio}`, ancho / 2, y);
-      y += 20;
-    }
-
-    const fechaTexto = new Date(venta.fecha).toLocaleString('es-GT', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-
-    ctx.font = '13px sans-serif';
-    ctx.fillText(fechaTexto, ancho / 2, y);
-    y += 20;
-    ctx.fillText(`Recibo #${venta.numeroRecibo}`, ancho / 2, y);
-    y += 20;
-    ctx.fillText(`Atendió: ${venta.cajero}`, ancho / 2, y);
-    y += 20;
-
-    ctx.textAlign = 'left';
-    ctx.strokeStyle = '#cccccc';
-    ctx.beginPath();
-    ctx.moveTo(margenX, y);
-    ctx.lineTo(ancho - margenX, y);
-    ctx.stroke();
-    y += 14;
-
-    ctx.font = '13px sans-serif';
-    venta.lineas.forEach((linea) => {
-      const extra = linea.extra || 0;
-      const subtotal = (linea.precio + extra) * linea.cantidad;
-      const precioTexto = extra > 0
-        ? `${formatearMoneda(linea.precio)} +${formatearMoneda(extra)} extra`
-        : formatearMoneda(linea.precio);
-      const textoIzq = `${linea.cantidad} x ${linea.nombre} (${precioTexto})`;
-      const textoDer = formatearMoneda(subtotal);
-      ctx.textAlign = 'left';
-      ctx.font = '13px sans-serif';
-      ctx.fillText(recortarTexto(ctx, textoIzq, ancho - margenX * 2 - 70), margenX, y);
-      ctx.textAlign = 'right';
-      ctx.fillText(textoDer, ancho - margenX, y);
-      y += alturaLinea;
-      if (linea.nota) {
-        ctx.textAlign = 'left';
-        ctx.font = 'italic 11px sans-serif';
-        ctx.fillText(recortarTexto(ctx, linea.nota, ancho - margenX * 2), margenX, y);
-        y += alturaNota;
-      }
-    });
-
-    if (tieneEnvio) {
-      ctx.textAlign = 'left';
-      ctx.fillText('Envío a domicilio', margenX, y);
-      ctx.textAlign = 'right';
-      ctx.fillText(formatearMoneda(venta.costoEnvio), ancho - margenX, y);
-      y += alturaLinea;
-    }
-
-    ctx.textAlign = 'left';
-    ctx.beginPath();
-    ctx.moveTo(margenX, y);
-    ctx.lineTo(ancho - margenX, y);
-    ctx.stroke();
-    y += 16;
-
-    ctx.font = 'bold 18px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('Total', margenX, y);
-    ctx.textAlign = 'right';
-    ctx.fillText(formatearMoneda(venta.total), ancho - margenX, y);
-    y += 30;
-
-    ctx.font = '13px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Método de pago: ${etiquetaMetodoPago(venta.metodoPago)}`, ancho / 2, y);
-    y += 24;
-
-    if (venta.fechaEntrega) {
-      ctx.font = 'bold 14px sans-serif';
-      ctx.fillText(recortarTexto(ctx, `Recoger: ${textoDiaEntrega(venta.fechaEntrega)}`, ancho - margenX * 2), ancho / 2, y);
-      ctx.font = '13px sans-serif';
-      y += 26;
-    }
-
-    if (nombreMostrador) {
-      ctx.textAlign = 'left';
-      ctx.font = 'bold 14px sans-serif';
-      ctx.fillText(recortarTexto(ctx, `Cliente: ${nombreMostrador}`, ancho - margenX * 2), margenX, y);
-      y += 30;
-    }
-
-    if (venta.esPedidosYa) {
-      ctx.textAlign = 'left';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText('🛍️ Pedidos Ya', margenX, y);
-      y += 18;
-      ctx.font = '13px sans-serif';
-      ctx.fillText(recortarTexto(ctx, `Cliente: ${venta.clienteNombre || ''}`, ancho - margenX * 2), margenX, y);
-      y += 26;
-    }
-
-    if (venta.esDomicilio) {
-      ctx.textAlign = 'left';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText('🛵 Entrega a domicilio', margenX, y);
-      y += 18;
-      ctx.font = '13px sans-serif';
-      if (venta.clienteNombre) {
-        ctx.fillText(venta.clienteNombre, margenX, y);
-        y += 18;
-      }
-      if (venta.clienteTelefono) {
-        ctx.fillText(venta.clienteTelefono, margenX, y);
-        y += 18;
-      }
-      if (venta.clienteDireccion) {
-        ctx.fillText(recortarTexto(ctx, venta.clienteDireccion, ancho - margenX * 2), margenX, y);
-        y += 18;
-      }
-      if (venta.telefonoAlterno) {
-        ctx.fillText(`Tel. alterno: ${venta.telefonoAlterno}`, margenX, y);
-        y += 18;
-      }
-      if (venta.notasEntrega) {
-        ctx.font = 'italic 13px sans-serif';
-        ctx.fillText(recortarTexto(ctx, venta.notasEntrega, ancho - margenX * 2), margenX, y);
-        y += 18;
-      }
-      y += 2;
-    }
-
-    ctx.font = 'italic 13px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('¡Gracias por su compra!', ancho / 2, y);
-
-    // Las impresoras térmicas solo imprimen blanco o negro puro (sin grises).
-    // Sin este paso, el suavizado (antialiasing) del texto queda en tonos
-    // grises que la app de impresión convierte de forma inconsistente,
-    // resultando en un ticket borroso o "pixelado". Aquí se convierte cada
-    // píxel a blanco o negro puro antes de compartir la imagen.
-    binarizarCanvas(reciboCanvas);
-  }
-
-  function binarizarCanvas(canvas) {
-    const ctx = canvas.getContext('2d');
-    const { width, height } = canvas;
-    const imagenDatos = ctx.getImageData(0, 0, width, height);
-    const datos = imagenDatos.data;
-    const umbral = 180;
-    for (let i = 0; i < datos.length; i += 4) {
-      const luminancia = 0.299 * datos[i] + 0.587 * datos[i + 1] + 0.114 * datos[i + 2];
-      const valor = luminancia < umbral ? 0 : 255;
-      datos[i] = valor;
-      datos[i + 1] = valor;
-      datos[i + 2] = valor;
-    }
-    ctx.putImageData(imagenDatos, 0, 0);
-  }
-
-  function recortarTexto(ctx, texto, maxAncho) {
-    if (ctx.measureText(texto).width <= maxAncho) return texto;
-    let recortado = texto;
-    while (recortado.length > 0 && ctx.measureText(recortado + '…').width > maxAncho) {
-      recortado = recortado.slice(0, -1);
-    }
-    return recortado + '…';
-  }
-
-  // Imprime directo por Bluetooth (Web Bluetooth): solo funciona en Bluefy.
-  botonImprimirDirecto.addEventListener('click', async () => {
-    if (!ultimaVentaParaRecibo) return;
-    if (!ImpresoraBLE.disponible()) {
-      window.alert('Este navegador no permite imprimir. Abre la app en Bluefy para imprimir el recibo.');
-      return;
-    }
-    try {
-      await ImpresoraBLE.imprimir(ultimaVentaParaRecibo);
-    } catch (error) {
-      if (error.name === 'NotFoundError') return; // el usuario canceló la selección
-      window.alert(`No se pudo imprimir: ${error.message}`);
-    }
-  });
-
-  botonCompartirRecibo.addEventListener('click', async () => {
-    enlaceDescargaRecibo.classList.add('oculto');
-
-    reciboCanvas.toBlob(async (blob) => {
-      if (!blob) return;
-      ultimoReciboBlob = blob;
-
-      const archivo = new File([blob], `recibo-${Date.now()}.png`, { type: 'image/png' });
-
-      if (navigator.canShare && navigator.canShare({ files: [archivo] }) && navigator.share) {
-        try {
-          await navigator.share({ files: [archivo], title: 'Recibo Lavandería Nueva Era' });
-          return;
-        } catch (err) {
-          // el usuario canceló o falló; caemos al método alternativo
-        }
-      }
-
-      const dataUrl = reciboCanvas.toDataURL('image/png');
-      enlaceDescargaRecibo.href = dataUrl;
-      enlaceDescargaRecibo.download = `recibo-${Date.now()}.png`;
-      enlaceDescargaRecibo.classList.remove('oculto');
-    }, 'image/png');
-  });
-
-  botonNuevaVenta.addEventListener('click', () => {
-    fondoRecibo.classList.add('oculto');
-    enlaceDescargaRecibo.classList.add('oculto');
-    reciboContenidoEl.innerHTML = '';
-  });
-
-  document.getElementById('boton-cerrar-recibo-x').addEventListener('click', () => {
-    botonNuevaVenta.click();
-  });
-
-  fondoRecibo.addEventListener('click', (e) => {
-    if (e.target === fondoRecibo) {
-      fondoRecibo.classList.add('oculto');
     }
   });
 
@@ -1581,11 +1250,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const abierto = document.getElementById('venta-carrito').classList.toggle('abierto');
     e.currentTarget.setAttribute('aria-expanded', String(abierto));
   });
-  // Al aparecer el recibo, la venta ya quedó guardada: se cierra el cobro.
-  new MutationObserver(() => {
-    if (!fondoRecibo.classList.contains('oculto')) fondoCobroEl.classList.add('oculto');
-  }).observe(fondoRecibo, { attributes: true, attributeFilter: ['class'] });
-
   await cargarProductos();
   await cargarClientes();
   await cargarBancos();

@@ -68,7 +68,7 @@ const ImpresoraBLE = (() => {
     return 'Q ' + monto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const ETIQUETAS_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Deposito', pedidosya: 'Pedidos Ya' };
+  const ETIQUETAS_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Deposito', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
 
   // Texto a la izquierda y monto a la derecha en una sola línea.
   function linea2(izq, der) {
@@ -183,6 +183,58 @@ const ImpresoraBLE = (() => {
     return new Uint8Array(bytes);
   }
 
+  // Comprobante para venir a recoger la ropa (pedido por cobrar): sin método de
+  // pago, con el día/hora de entrega y lo que se paga al recoger.
+  function construirComprobante(venta) {
+    const { bytes, fila, alinear, negrita, grande, separador, cortar } = nuevoTicket();
+    alinear(1);
+    negrita(true);
+    grande(true);
+    fila('Lavanderia Nueva Era');
+    grande(false);
+    if (venta.direccionNegocio) envolver(venta.direccionNegocio).forEach(fila);
+    if (venta.telefonoNegocio) fila(`Tel: ${venta.telefonoNegocio}`);
+    negrita(true);
+    fila('COMPROBANTE PARA RECOGER SU ROPA');
+    negrita(false);
+    fila(new Date(venta.fechaPedido || venta.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' }));
+    fila(`Pedido #${venta.numeroRecibo}`);
+    if (venta.clienteNombre) fila(`Cliente: ${venta.clienteNombre}`);
+    alinear(0);
+    separador();
+    if (venta.fechaEntrega) {
+      alinear(1);
+      fila('PASE A RECOGERLA:');
+      negrita(true);
+      const f = new Date(venta.fechaEntrega);
+      let t = f.toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });
+      if (venta.entregaConHora) t += ', ' + f.toLocaleTimeString('es-GT', { hour: 'numeric', minute: '2-digit' });
+      envolver(t).forEach(fila);
+      negrita(false);
+      alinear(0);
+      separador();
+    }
+    for (const l of venta.lineas) {
+      fila(`${l.cantidad} x ${l.nombre}`);
+      if (l.nota) envolver(`  Nota: ${l.nota}`).forEach(fila);
+    }
+    separador();
+    negrita(true);
+    grande(true);
+    const monto = formatearMoneda(venta.total);
+    fila('Total' + ' '.repeat(Math.max(COLUMNAS / 2 - 5 - monto.length, 1)) + monto);
+    grande(false);
+    negrita(false);
+    alinear(1);
+    fila('(se paga al recoger)');
+    separador();
+    fila('Presente este comprobante');
+    fila('para recoger su ropa.');
+    alinear(0);
+    cortar();
+    return new Uint8Array(bytes);
+  }
+
   // Segundo ticket de cada impresión: para la cocina. Sin título, sin datos del
   // negocio, del cliente ni método de pago; solo lo necesario para preparar el
   // pedido: número de recibo y tipo en una línea, fecha y hora, y luego
@@ -269,7 +321,9 @@ const ImpresoraBLE = (() => {
     const conexion = conectar();
     const [venta] = await Promise.all([ventaOPromesa, conexion]);
     // 1.º recibo para el cliente, 2.º ticket para la cocina.
-    await enviar(unir(construirRecibo(venta), construirTicketCocina(venta)));
+    // Comprobante para recoger: un solo papel. Venta pagada: recibo + ticket de apoyo.
+    if (venta.tipoRecibo === 'recoger') await enviar(construirComprobante(venta));
+    else await enviar(unir(construirRecibo(venta), construirTicketCocina(venta)));
   }
 
   // Parte un texto en líneas de máximo `max` caracteres (para el recibo en imagen).

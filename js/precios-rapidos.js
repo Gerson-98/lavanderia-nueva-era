@@ -14,6 +14,7 @@ const PreciosRapidos = (() => {
   let listaEl = null;
   let formEl = null;
   let productos = [];
+  let desdeNuevo = false; // el formulario se abrió directo (sin lista de precios)
   let toastTimer = null;
 
   const esc = (t) => { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
@@ -162,7 +163,7 @@ const PreciosRapidos = (() => {
         if (i === 1) s.textContent = estado.modo === 'docena' ? 'Secar docena' : 'Secar';
       });
     }));
-    formEl.querySelector('[data-cancelar]').addEventListener('click', cerrarFormulario);
+    formEl.querySelector('[data-cancelar]').addEventListener('click', terminarFormulario);
     formEl.onsubmit = async (e) => {
       e.preventDefault();
       const val = (clave) => formEl.querySelector(`[data-clave="${clave}"]`).value.trim();
@@ -188,11 +189,15 @@ const PreciosRapidos = (() => {
         const nuevoId = await DB.agregar(DB.STORES.PRODUCTOS, nueva);
         await cargar();
         pintar();
-        cerrarFormulario();
-        mensaje(`✓ ${nombre} agregada`);
         avisar({ nuevoId });
-        const fila = [...listaEl.querySelectorAll('.precio-fila__nombre')].find((n) => n.textContent.startsWith(nombre));
-        if (fila) { fila.parentElement.classList.add('guardado'); fila.scrollIntoView({ block: 'center' }); }
+        if (desdeNuevo) {
+          cerrar(); // se agregó desde Productos/Vender: no hay nada más que mostrar
+        } else {
+          cerrarFormulario();
+          mensaje(`✓ ${nombre} agregada`);
+          const fila = [...listaEl.querySelectorAll('.precio-fila__nombre')].find((n) => n.textContent.startsWith(nombre));
+          if (fila) { fila.parentElement.classList.add('guardado'); fila.scrollIntoView({ block: 'center' }); }
+        }
       } catch (err) {
         mensaje('No se pudo guardar. Intenta de nuevo.', true);
       } finally {
@@ -200,12 +205,21 @@ const PreciosRapidos = (() => {
       }
     };
     formEl.classList.remove('oculto');
+    // Mientras se llena la prenda nueva no se muestra nada más (ni precios ni textos).
+    fondo.querySelector('.precios-hoja').classList.add('precios-hoja--form');
     fondo.querySelector('[data-abrir-form]').classList.add('oculto');
     formEl.scrollIntoView({ block: 'start' });
     formEl.querySelector('[name=nombre]').focus();
   }
 
+  // Cancelar: si el formulario se abrió solo (desde Productos) se cierra todo.
+  function terminarFormulario() {
+    cerrarFormulario();
+    if (desdeNuevo) cerrar();
+  }
+
   function cerrarFormulario() {
+    fondo.querySelector('.precios-hoja').classList.remove('precios-hoja--form');
     formEl.classList.add('oculto');
     formEl.innerHTML = '';
     fondo.querySelector('[data-abrir-form]').classList.remove('oculto');
@@ -215,6 +229,7 @@ const PreciosRapidos = (() => {
     if (!fondo) crear();
     await cargar();
     cerrarFormulario();
+    desdeNuevo = nuevo;
     pintar();
     fondo.classList.remove('oculto');
     fondo.querySelector('.precios-hoja').scrollTop = 0;

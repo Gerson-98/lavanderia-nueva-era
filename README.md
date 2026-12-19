@@ -16,6 +16,7 @@ navegador de la tablet (IndexedDB). Sin servidor, sin frameworks, sin paso de bu
 | `js/datos-iniciales.js` | Lista de precios inicial. Para que una prenda nueva llegue también a tablets que ya tienen cuenta, agrégala a `CATALOGO` y a `NUEVAS_POR_VERSION` subiendo `VERSION_CATALOGO` (solo agrega si no existe ese nombre; nunca cambia precios) |
 | `js/precios-rapidos.js` | Hoja "✏️ Precios" de Vender: editar precios (se guardan solos) y agregar prendas |
 | `js/iconos.js` | `Iconos.de(prenda)`: ícono por nombre (o `p.icono`, o el del grupo). Único lugar: Vender, carrito y Productos lo usan |
+| `js/recibo.js` | **Único** lugar de recibos: `Recibo.abrir(datos)` muestra el *comprobante para recoger* (pedido por cobrar: sin método de pago, con día/hora y total a pagar) o el *recibo de pago*; imagen, Imprimir, Compartir, y `Recibo.mensaje()` (textos de WhatsApp) |
 | `js/cobro-pendiente.js` | Modal para cobrar un pedido que se dejó "paga después" (se usa desde Pedidos) |
 | `sw.js`, `js/registrar-sw.js` | Modo sin internet |
 | `css/styles.css` | Estilos (las reglas más abajo en el archivo sobrescriben a las de arriba) |
@@ -55,3 +56,5 @@ navegador de la tablet (IndexedDB). Sin servidor, sin frameworks, sin paso de bu
 - **Pago después:** la venta se guarda con `metodoPago:'pendiente'` y `porCobrar:1` (campo numérico porque IndexedDB no indexa booleanos). Al cobrarla (`CobroPendiente`) se quita `porCobrar`, se fija `metodoPago`, `cajaId` de la caja abierta, `fecha`/`fechaPago` = ahora y se conserva `fechaPedido`. Lo "por cobrar" **no** cuenta en caja, Reportes ni "ventas de hoy" hasta que se cobra. En Pedidos se lee por el índice `porCobrar`.
 - `fechaEntrega` (inicio del día prometido), `fechaPedido`, `clienteTelefono` (para el botón de WhatsApp/llamar en Pedidos).
 - Prendas sin grupo salen en el filtro **Otros** de Vender; el grupo es obligatorio al agregar.
+- `entregaConHora`: `fechaEntrega` incluye la hora acordada (si no, es el inicio del día). Tarjeta y depósito siguen en el código pero ocultos en Vender (`hidden`); para volver a mostrarlos, quita `hidden oculto` de esos chips en `pages/venta.html`.
+- Al cobrar un pedido por cobrar se abre el *recibo de pago* (`Recibo.abrir(..., {tipo:'venta'})`); al dejarlo por cobrar, el *comprobante para recoger*.

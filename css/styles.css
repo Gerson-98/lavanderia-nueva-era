@@ -3175,3 +3175,41 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .inicio-pendientes__item { flex-basis: 45%; }
 }
 @media (max-width: 480px) { .chip-dia { min-width: 0; padding: 0 4px; font-size: 14px; } }
+
+/* =====================================================================
+   v11 — formulario de prenda limpio, hora de entrega, comprobante, WhatsApp
+   ===================================================================== */
+
+/* Prenda nueva: solo el formulario, sin lista de precios ni textos extra */
+.precios-hoja--form #precios-titulo,
+.precios-hoja--form .precios-hoja__ayuda,
+.precios-hoja--form .precios-lista,
+.precios-hoja--form .precios-hoja__pie { display: none; }
+.precios-hoja--form .precios-form { margin: 0; padding: 4px 0 0; border: 0; box-shadow: none; background: transparent; }
+.precios-hoja--form .precios-form h4 { margin: 0 0 14px; font-size: 24px; padding-right: 48px; }
+.precios-form__nota { font-size: 13px; }
+
+/* Entrega: día + hora */
+.chip-dia[hidden], .chip-pago[hidden] { display: none !important; }
+.entrega-otro, .entrega-hora { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.entrega-otro label, .entrega-hora label { flex: 0 0 auto; margin: 0; font-weight: 800; font-size: 15px; }
+.entrega-otro input, .entrega-hora input { flex: 1; min-height: 48px; font-size: 17px; border: 1.5px solid var(--color-borde); border-radius: 12px; padding: 0 12px; background: var(--color-fondo); color: var(--color-texto); }
+.entrega-otro.oculto { display: none; }
+.metodo-pago { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Comprobante / recibo */
+.recibo-aviso-tipo { margin: 10px 0 4px; padding: 8px 10px; border-radius: 10px; text-align: center; font-weight: 900; font-size: 15px; letter-spacing: .02em; }
+.recibo-aviso-tipo--recoger { background: #fff4de; color: #92400e; }
+.recibo-aviso-tipo--venta { background: #dcfce9; color: #14532d; }
+.recibo-recoger { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; margin: 6px 0 10px; border-radius: 14px; background: #eef7fd; text-align: center; }
+.recibo-recoger span { font-size: 14px; font-weight: 700; color: var(--color-texto-suave); }
+.recibo-recoger strong { display: block; font-size: 20px; line-height: 1.2; }
+.recibo-recoger strong::first-letter { text-transform: uppercase; }
+.boton-whatsapp { width: 100%; min-height: 54px; margin: 10px 0 0; background: #25d366; color: #063d1d; font-weight: 900; font-size: 17px; border: 0; border-radius: 14px; cursor: pointer; }
+.boton-whatsapp:active { background: #1fb957; }
+.tarjeta-recibo .boton-primario { margin-top: 10px; }
+
+/* Pedidos: fila de contacto */
+.pedido__contacto { flex-wrap: wrap; }
+.pedido__contacto .boton-whatsapp-mini { flex: 1 1 160px; background: #dcfce9; color: #14532d; }
+.pedido__comprobante { width: 54px; padding: 0; font-size: 20px; }

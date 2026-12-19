@@ -31,8 +31,6 @@ const CobroPendiente = (() => {
         <h4 class="cobro-paso">¿Cómo paga?</h4>
         <div class="metodo-pago">
           <button type="button" class="chip-pago" data-cp-metodo="efectivo"><span aria-hidden="true">💵</span>Efectivo</button>
-          <button type="button" class="chip-pago" data-cp-metodo="tarjeta"><span aria-hidden="true">💳</span>Tarjeta</button>
-          <button type="button" class="chip-pago" data-cp-metodo="deposito"><span aria-hidden="true">🏦</span>Depósito</button>
         </div>
         <div class="campo campo--compacto oculto" data-cp-efectivo>
           <label for="cp-recibido">¿Con cuánto paga?</label>
@@ -107,7 +105,7 @@ const CobroPendiente = (() => {
 
   async function confirmar() {
     if (guardando) return;
-    if (!metodo) return error('Elige cómo paga: efectivo, tarjeta o depósito.');
+    if (!metodo) return error('Elige cómo paga.');
     if (metodo === 'efectivo') {
       const r = parseFloat($('#cp-recibido').value);
       if (isNaN(r)) return error('Escribe con cuánto paga (o toca "Exacto").');
@@ -158,6 +156,7 @@ const CobroPendiente = (() => {
     $('.cp-total strong').textContent = dinero(v.total);
     $('[data-cp-sin]').classList.toggle('oculto', !permitirSinCobrar);
     error('');
+    elegirMetodo('efectivo'); // casi todos pagan en efectivo
     fondo.classList.remove('oculto');
     return new Promise((res) => { resolver = res; });
   }

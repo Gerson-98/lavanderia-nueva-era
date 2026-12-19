@@ -92,6 +92,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function cargar() {
     const cli = await DB.obtenerTodos(DB.STORES.CLIENTES);
     clientes = new Map(cli.map((c) => [c.id, c]));
+    try {
+      const aj = await DB.obtenerPorId(DB.STORES.AJUSTES, 1);
+      negocio = { telefonoNegocio: (aj && aj.telefonoNegocio) || '', direccionNegocio: (aj && aj.direccionNegocio) || '' };
+    } catch (e) { /* sin ajustes: el recibo sale sin teléfono */ }
     await cargarEnProceso();
     await pintar();
   }
@@ -196,11 +200,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         <strong>${dinero(v.total)}</strong>
         <div class="pedido__acciones"></div>
       </div>`;
-    if (tel && est !== 'entregado') {
+    if (est !== 'entregado') {
       const c = document.createElement('div');
       c.className = 'pedido__contacto';
-      const msg = `Hola${nom ? ' ' + nom : ''}, su ropa de Lavandería Nueva Era (pedido #${v.numeroRecibo}) ${est === 'listo' ? 'ya está lista para recoger' : 'está en proceso'}.${v.porCobrar === 1 ? ` Total a pagar: ${dinero(v.total)}.` : ''} ¡Gracias!`;
-      c.innerHTML = `<a class="boton boton-secundario" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}">💬 ${est === 'listo' ? 'Avisar que está lista' : 'WhatsApp'}</a><a class="boton boton-secundario pedido__llamar" href="tel:+${tel}" aria-label="Llamar" title="Llamar">📞</a>`;
+      const d = datosDe(v);
+      const tipoMsg = est === 'listo' ? 'listo' : 'recoger';
+      const wa = tel ? `<a class="boton boton-secundario boton-whatsapp-mini" target="_blank" rel="noopener" href="${Recibo.enlaceWhatsApp(v.clienteTelefono, Recibo.mensaje(d, tipoMsg))}">💬 ${est === 'listo' ? 'Avisar que está lista' : 'Enviar recordatorio'}</a><a class="boton boton-secundario pedido__llamar" href="tel:+${tel}" aria-label="Llamar" title="Llamar">📞</a>` : '';
+      c.innerHTML = `${wa}<button type="button" class="boton boton-secundario pedido__comprobante" title="Ver o imprimir el comprobante" aria-label="Comprobante">🧾</button>`;
+      c.querySelector('.pedido__comprobante').addEventListener('click', () => Recibo.abrir(d, { tipo: v.porCobrar === 1 ? 'recoger' : 'venta' }));
       el.querySelector('.pedido__pie').before(c);
     }
     const acc = el.querySelector('.pedido__acciones');
@@ -234,21 +241,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     return el;
   }
 
-  // Teléfono listo para WhatsApp / llamada (Guatemala: 8 dígitos → 502 + número).
-  function telefonoLimpio(t) {
-    const d = String(t || '').replace(/\D/g, '');
-    if (d.length === 8) return '502' + d;
-    return d.length >= 10 && d.length <= 15 ? d : '';
+  const telefonoLimpio = (t) => Recibo.telefonoLimpio(t);
+
+  // Datos para recibo / mensajes a partir de una tarjeta (las prendas ya están cargadas).
+  let negocio = { telefonoNegocio: '', direccionNegocio: '' };
+  function datosDe(v) {
+    return {
+      ...v,
+      cajero: v.cobradoPor || '',
+      clienteNombre: nombreCliente(v) || '',
+      lineas: (detalles.get(v.id) || []).map((d) => ({ nombre: d.nombreProducto, precio: d.precioUnitario, cantidad: d.cantidad, extra: d.extra || 0, nota: d.nota || '' })),
+      ...negocio,
+    };
   }
 
   function textoEntrega(v, est) {
     if (!v.fechaEntrega || est === 'entregado') return null;
     const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-    const dias = Math.round((v.fechaEntrega - hoy.getTime()) / 864e5);
+    const dia = new Date(v.fechaEntrega); dia.setHours(0, 0, 0, 0);
+    const dias = Math.round((dia.getTime() - hoy.getTime()) / 864e5);
+    const hora = v.entregaConHora ? ' · ' + new Date(v.fechaEntrega).toLocaleTimeString('es-GT', { hour: 'numeric', minute: '2-digit' }) : '';
     if (dias < 0) return { clase: 'atrasado', texto: `⚠️ Atrasado ${-dias} ${dias === -1 ? 'día' : 'días'}` };
-    if (dias === 0) return { clase: 'hoy', texto: '📅 Se entrega HOY' };
-    if (dias === 1) return { clase: 'futuro', texto: '📅 Se entrega mañana' };
-    return { clase: 'futuro', texto: `📅 Se entrega el ${new Date(v.fechaEntrega).toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' })}` };
+    if (dias === 0) return { clase: 'hoy', texto: `📅 Se entrega HOY${hora}` };
+    if (dias === 1) return { clase: 'futuro', texto: `📅 Se entrega mañana${hora}` };
+    return { clase: 'futuro', texto: `📅 ${Recibo.textoEntrega(v.fechaEntrega, v.entregaConHora)}` };
   }
 
   // Cobrar un pedido "paga después". Si se está entregando, tras cobrar (o
@@ -266,6 +282,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         toast(r === 'cobrado' ? `🎉 Pedido #${v.numeroRecibo}: cobrado y entregado` : `🎉 Pedido #${v.numeroRecibo}: entregado (queda por cobrar)`);
       }
       if (r) await pintar();
+      // Recién pagado: ahora sí se entrega el recibo de venta.
+      if (r === 'cobrado') Recibo.abrir(datosDe(v), { tipo: 'venta' });
     } finally {
       enProceso.delete(v.id);
     }
