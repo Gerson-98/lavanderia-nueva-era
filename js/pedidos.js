@@ -23,8 +23,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   const ESTADOS = [
-    { clave: 'lavando', nombre: 'Lavando', emoji: '💧', accion: 'Pasar a secado' },
-    { clave: 'secando', nombre: 'Secando', emoji: '🌬️', accion: 'Marcar listo' },
+    { clave: 'lavando', nombre: 'Lavando', emoji: '💧', accion: 'Entregar' },
+    { clave: 'secando', nombre: 'Secando', emoji: '🌬️', accion: 'Entregar' },
     { clave: 'listo', nombre: 'Listo', emoji: '✅', accion: 'Entregar' },
     { clave: 'entregado', nombre: 'Entregado', emoji: '🎉', accion: '' },
   ];
@@ -250,37 +250,33 @@ document.addEventListener('DOMContentLoaded', async () => {
           <button type="button" class="boton boton-secundario plista__wa">💬 Avisar que ya puede venir</button>
           ${tel ? `<a class="boton boton-secundario plista__icono" href="tel:+${Recibo.telefonoLimpio(tel)}" aria-label="Llamar" title="Llamar">📞</a>` : ''}
           <button type="button" class="boton boton-secundario plista__icono plista__comp" title="Ver o imprimir comprobante" aria-label="Comprobante">🧾</button>
-          ${i > 0 && est !== 'entregado' ? `<button type="button" class="boton boton-secundario plista__icono plista__atras" title="Regresar a ${ESTADOS[i - 1].nombre}" aria-label="Regresar a ${ESTADOS[i - 1].nombre}">↩</button>` : ''}
+          ${est === 'listo' ? `<button type="button" class="boton boton-secundario plista__icono plista__atras" title="Volver a En proceso" aria-label="Volver a En proceso">↩</button>` : ''}
         </div>
         <div class="plista__acciones-der"></div>
       </div>`;
     const der = d.querySelector('.plista__acciones-der');
-    if (v.porCobrar === 1 && est !== 'listo') {
-      const cob = document.createElement('button');
-      cob.type = 'button';
-      cob.className = 'boton boton-primario pedido__cobrar';
-      cob.textContent = '💵 Cobrar';
-      cob.addEventListener('click', () => cobrar(v, nom, false));
-      der.appendChild(cob);
-    }
     if (info.accion) {
       const sig = document.createElement('button');
       sig.type = 'button';
       sig.className = 'boton boton-primario pedido__siguiente';
-      sig.textContent = est === 'listo' && v.porCobrar === 1 ? '💵 Cobrar y entregar' : `${info.accion} →`;
-      sig.addEventListener('click', () => (est === 'listo' && v.porCobrar === 1 ? cobrar(v, nom, true) : cambiar(v, ESTADOS[i + 1].clave)));
+      sig.textContent = v.porCobrar === 1 ? '💵 Cobrar y entregar' : `${info.accion} →`;
+      sig.addEventListener('click', () => (v.porCobrar === 1 ? cobrar(v, nom, true) : cambiar(v, 'entregado')));
       der.appendChild(sig);
     }
     d.querySelector('.plista__wa').addEventListener('click', () => {
+      // Avisar = el pedido ya está listo para recoger: se marca solo.
+      const marcarListo = () => { if (est !== 'listo') cambiar(v, 'listo'); };
       if (!Recibo.telefonoLimpio(tel)) {
-        toast('📵 Este cliente no tiene número de teléfono');
+        toast('📵 Este cliente no tiene número de teléfono (quedó marcado como Listo)');
+        marcarListo();
         return;
       }
       window.open(Recibo.enlaceWhatsApp(tel, Recibo.mensaje(datosDe(v), 'listo')), '_blank', 'noopener');
+      marcarListo();
     });
     d.querySelector('.plista__comp').addEventListener('click', () => Recibo.abrir(datosDe(v), { tipo: v.porCobrar === 1 ? 'recoger' : 'venta' }));
     const atras = d.querySelector('.plista__atras');
-    if (atras) atras.addEventListener('click', () => cambiar(v, ESTADOS[i - 1].clave));
+    if (atras) atras.addEventListener('click', () => cambiar(v, 'lavando'));
     return d;
   }
 
