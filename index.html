@@ -50,6 +50,11 @@
         <label for="acceso-password2">Repite la contraseña</label>
         <input type="password" id="acceso-password2" autocomplete="new-password" placeholder="••••••" />
       </div>
+      <div class="campo oculto" id="campo-pin">
+        <label for="acceso-pin">🔑 Tu código de vendedor</label>
+        <input type="text" id="acceso-pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="3 o más números, ej. 123" />
+        <small class="acceso__ayuda">Lo pondrás al recibir y al cobrar cada pedido.</small>
+      </div>
 
       <div class="mensaje-error" id="acceso-error" role="alert"></div>
       <button type="submit" class="boton boton-primario acceso__boton" id="acceso-boton">Entrar</button>

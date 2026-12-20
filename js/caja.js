@@ -561,14 +561,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         <td>${metodo}${detallePagoHtml(venta)}</td>
         <td>${tipoVenta}</td>
         <td>${venta.clienteNombre ? escaparHtml(venta.clienteNombre) : '-'}</td>
-        <td>${nombresPorId.has(venta.usuarioId) ? escaparHtml(nombresPorId.get(venta.usuarioId)) : '-'}</td>
+        <td>${nombresPorId.has(venta.cobradoPorId ?? venta.usuarioId) ? escaparHtml(nombresPorId.get(venta.cobradoPorId ?? venta.usuarioId)) : escaparHtml(venta.cobradoPor || '-')}</td>
         <td>${formatearMoneda(venta.total || 0)}</td>
         <td>${venta.cancelada ? '' : '<button type="button" class="boton-reimprimir-recibo">🖨️ Reimprimir</button>'}</td>
       `;
 
       const botonReimprimir = fila.querySelector('.boton-reimprimir-recibo');
       if (botonReimprimir) {
-        const nombreCajero = nombresPorId.has(venta.usuarioId) ? nombresPorId.get(venta.usuarioId) : '';
+        // Quien cobró (puede ser distinta de quien recibió el pedido).
+        const idCobro = venta.cobradoPorId ?? venta.usuarioId;
+        const nombreCajero = nombresPorId.has(idCobro) ? nombresPorId.get(idCobro) : (venta.cobradoPor || '');
         botonReimprimir.addEventListener('click', () => reimprimirVenta(venta, nombreCajero, botonReimprimir));
       }
       cuerpoTabla.appendChild(fila);
@@ -816,7 +818,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <th>Método</th>
               <th>Tipo</th>
               <th>Cliente</th>
-              <th>Cajero</th>
+              <th>Cobró</th>
               <th>Total</th>
               <th>Recibo</th>
             </tr>

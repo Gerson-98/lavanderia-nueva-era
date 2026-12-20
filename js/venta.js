@@ -659,6 +659,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         nombre: nombreLinea,
         precio: precioLinea,
         costo: costoServicio(producto, sv.clave, pr.clave),
+        servicio: sv.clave,
+        presentacion: producto.porDocena ? pr.clave : '',
         cantidad,
         extra,
         nota,
@@ -783,7 +785,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Editor de precios rápido (js/precios-rapidos.js): al guardar, se repinta.
-  document.getElementById('boton-precios').addEventListener('click', () => PreciosRapidos.abrir());
+  document.getElementById('boton-precios').addEventListener('click', async () => {
+    if (await Pin.exigir('precios', 'Cambiar precios')) PreciosRapidos.abrir();
+  });
   window.addEventListener('productos-cambiaron', async (e) => {
     const nuevoId = e.detail && e.detail.nuevoId;
     await cargarProductos();
@@ -1217,7 +1221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Quién vende: con códigos de vendedor se pregunta; si no hay ninguno se usa
     // la persona con sesión iniciada (ver Pin.pedir).
-    const vendedor = await Pin.pedir('¿Quién recibe el pedido?', 'vender');
+    const vendedor = await Pin.pedir(metodoPago === 'pendiente' ? '¿Quién recibe el pedido?' : '¿Quién recibe y cobra?', 'vender');
     if (!vendedor) {
       botonConfirmarEl.disabled = false;
       return;
@@ -1288,6 +1292,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           nombreProducto: linea.nombre,
           precioUnitario: linea.precio,
           costoUnitario: linea.costo || 0,
+          servicio: linea.servicio || '',
+          presentacion: linea.presentacion || '',
           cantidad: linea.cantidad,
           extra,
           nota: linea.nota || '',
@@ -1356,6 +1362,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!carrito.length) return;
     // La mayoría paga después: viene marcado así.
     if (!metodoPago) document.querySelector('.chip-pago[data-metodo="pendiente"]').click();
+    // Solo billetes que alcanzan para el total (Q20 no sirve para pagar Q60).
+    const totalCobro = calcularTotal();
+    document.querySelectorAll('#fondo-cobro .chip-billete[data-monto]').forEach((c) => c.classList.toggle('oculto', c.dataset.monto !== 'exacto' && Number(c.dataset.monto) < totalCobro));
     fondoCobroEl.classList.remove('oculto');
   });
   document.getElementById('boton-cerrar-cobro').addEventListener('click', () => fondoCobroEl.classList.add('oculto'));

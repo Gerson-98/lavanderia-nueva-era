@@ -287,7 +287,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function datosDe(v) {
     return {
       ...v,
-      cajero: nombreUsuario(v.cobradoPorId, v.cobradoPor),
+      cajero: v.porCobrar === 1 ? nombreUsuario(v.recibidoPorId, v.recibidoPor) : nombreUsuario(v.cobradoPorId, v.cobradoPor),
       clienteNombre: nombreCliente(v) || '',
       clienteTelefono: telefonoDe(v),
       lineas: (detalles.get(v.id) || []).map((d) => ({ nombre: d.nombreProducto, precio: d.precioUnitario, cantidad: d.cantidad, extra: d.extra || 0, nota: d.nota || '' })),

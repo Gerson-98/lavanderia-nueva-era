@@ -36,29 +36,28 @@ const Recibo = (() => {
     return `https://wa.me/${tel}?text=${encodeURIComponent(texto)}`;
   }
 
-  function resumenPrendas(d) {
-    return (d.lineas || []).map((l) => `• ${l.cantidad} × ${l.nombre}`).join('\n');
-  }
-  function contacto(d) {
-    const partes = [];
-    if (d.direccionNegocio) partes.push(`📍 ${d.direccionNegocio}`);
-    if (d.telefonoNegocio) partes.push(`📞 ${d.telefonoNegocio}`);
-    return partes.join('\n');
+  function cuantos(d) {
+    const n = (d.lineas || []).reduce((a, l) => a + (Number(l.cantidad) || 0), 0);
+    return n ? ` · ${n} ${n === 1 ? 'artículo' : 'artículos'}` : '';
   }
 
-  /** Mensajes para el cliente. */
+  /** Mensajes cortos para el cliente (lo justo: pedido, cuándo y cuánto). */
   function mensaje(d, tipo) {
-    const nombre = d.clienteNombre ? ` ${d.clienteNombre}` : '';
-    const entrega = d.fechaEntrega ? textoEntrega(d.fechaEntrega, d.entregaConHora) : '';
-    const pagar = d.porCobrar === 1 || d.metodoPago === 'pendiente' ? `\n💵 Total a pagar${d.esDomicilio ? ' al recibirla' : ' al recoger'}: *${moneda(d.total)}*` : '';
+    const hola = `Hola${d.clienteNombre ? ' ' + d.clienteNombre.split(/\s+/)[0] : ''} 👋`;
+    const debe = d.porCobrar === 1 || d.metodoPago === 'pendiente';
+    const pagar = debe ? `\n💵 A pagar: *${moneda(d.total)}*` : '';
+    const cuando = d.fechaEntrega && d.estado !== 'entregado'
+      ? `\n📅 ${d.esDomicilio ? 'Se la llevamos' : 'Recoger'}: ${textoEntrega(d.fechaEntrega, d.entregaConHora)}` : '';
+    const tel = d.telefonoNegocio ? `\n📞 ${d.telefonoNegocio}` : '';
     if (tipo === 'listo') {
-      return `Hola${nombre} 👋\n¡Su ropa ya está lista! 🧺✨\n\n${resumenPrendas(d)}${pagar}\n\n${d.esDomicilio ? 'Pronto se la llevamos a su casa. 🛵' : 'Puede pasar a recogerla cuando guste. ¡Lo esperamos!'}\n\n*${NEGOCIO}*\n${contacto(d)}`.trim();
+      const donde = d.esDomicilio ? '\n🛵 Pronto se la llevamos.' : (d.direccionNegocio ? `\n📍 ${d.direccionNegocio}` : '');
+      return `${hola}\n¡Su ropa ya está lista! 🧺\n🧾 Pedido #${d.numeroRecibo}${pagar}${donde}\n*${NEGOCIO}*`;
     }
     if (tipo === 'venta') {
-      return `Hola${nombre} 👋\nGracias por su preferencia 💙\n\n*Recibo #${d.numeroRecibo}* — ${NEGOCIO}\n${resumenPrendas(d)}\n\n💰 Total pagado: *${moneda(d.total)}* (${ETIQUETA_PAGO[d.metodoPago] || ''})\n\n¡Vuelva pronto! 🧺\n${contacto(d)}`.trim();
+      return `${hola}\nGracias por su pago 💙\n🧾 Recibo #${d.numeroRecibo} · *${moneda(d.total)}* (${ETIQUETA_PAGO[d.metodoPago] || ''})${cuando}\n*${NEGOCIO}*${tel}`;
     }
     // recoger: comprobante de recepción
-    return `Hola${nombre} 👋\nRecibimos su ropa en *${NEGOCIO}* 🧺\n\n*Pedido #${d.numeroRecibo}*\n${resumenPrendas(d)}\n${entrega ? `\n📅 ${d.esDomicilio ? 'Se la llevamos' : 'Puede recogerla'}: *${entrega}*` : ''}${pagar}\n\nLe avisaremos cuando esté lista. ¡Gracias por confiar en nosotros! 💙\n\n${contacto(d)}`.trim();
+    return `${hola}\nRecibimos su ropa en *${NEGOCIO}*.\n🧾 Pedido #${d.numeroRecibo}${cuantos(d)}${cuando}${pagar}${tel}`;
   }
 
   /** Datos de recibo a partir de una venta guardada (lee detalle y ajustes). */
@@ -82,7 +81,7 @@ const Recibo = (() => {
 
   function html(d, tipo) {
     const recoger = tipo === 'recoger';
-    const fecha = new Date(d.fechaPedido && recoger ? d.fechaPedido : d.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' });
+    const fecha = new Date(recoger ? (d.fechaPedido || d.fecha) : (d.fechaPago || d.fecha)).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' });
     const filas = (d.lineas || []).map((l) => {
       const extra = l.extra || 0;
       const sub = (l.precio + extra) * l.cantidad;
@@ -96,15 +95,19 @@ const Recibo = (() => {
       ${d.direccionNegocio ? `<p class="recibo-meta">${esc(d.direccionNegocio)}</p>` : ''}
       ${d.telefonoNegocio ? `<p class="recibo-meta">Tel: ${esc(d.telefonoNegocio)}</p>` : ''}
       <p class="recibo-aviso-tipo recibo-aviso-tipo--${recoger ? 'recoger' : 'venta'}">${recoger ? '🧺 COMPROBANTE PARA RECOGER SU ROPA' : '✅ RECIBO DE PAGO'}</p>
-      <p class="recibo-meta">${recoger ? 'Recibido' : ''} ${fecha}</p>
-      <p class="recibo-meta">${recoger ? 'Pedido' : 'Recibo'} #${d.numeroRecibo}${d.cajero ? ' · Atendió: ' + esc(d.cajero) : ''}</p>
+      ${recoger
+        ? `<div class="recibo-numero"><small>Pedido</small><strong>#${d.numeroRecibo}</strong></div>
+      <p class="recibo-meta">Recibido: ${fecha}${d.cajero ? ' · Atendió: ' + esc(d.cajero) : ''}</p>`
+        : `<div class="recibo-sello">PAGADO</div>
+      <p class="recibo-meta">Recibo #${d.numeroRecibo} · ${fecha}</p>
+      ${d.cajero ? `<p class="recibo-meta">Cobró: ${esc(d.cajero)}</p>` : ''}`}
       <hr class="recibo-separador" />
       ${verEntrega(d, recoger) ? `<div class="recibo-recoger"><span>📅 ${d.esDomicilio ? 'Se la llevamos' : recoger ? 'Pase a recogerla' : 'Pase a recoger su ropa'}</span><strong>${esc(textoEntrega(d.fechaEntrega, d.entregaConHora))}</strong></div>` : ''}
       <div class="recibo-lineas">${filas}</div>
       ${envio}
       <hr class="recibo-separador" />
-      <div class="recibo-total"><span>${recoger ? 'Total a pagar al recoger' : 'Total pagado'}</span><span>${moneda(d.total)}</span></div>
-      ${recoger ? '' : `<p class="recibo-metodo">Método de pago: ${ETIQUETA_PAGO[d.metodoPago] || ''}</p>`}
+      <div class="recibo-total"><span>${recoger ? 'A pagar al recoger' : 'Total pagado'}</span><span>${moneda(d.total)}</span></div>
+      ${recoger ? '<p class="recibo-pendiente">⏳ Pendiente de pago</p>' : `<p class="recibo-metodo">Pagado con: ${ETIQUETA_PAGO[d.metodoPago] || ''}</p>`}
       ${dom}${cliente}
       <p class="recibo-gracias">${recoger ? 'Presente este comprobante para recoger su ropa.' : '¡Gracias por su preferencia!'}</p>`;
   }
@@ -124,12 +127,12 @@ const Recibo = (() => {
     const entregaTxt = verEntrega(d, recoger) ? ImpresoraBLE.partirTexto(textoEntrega(d.fechaEntrega, d.entregaConHora), 26) : [];
     const domLineas = d.esDomicilio ? [d.clienteNombre, d.clienteTelefono, d.clienteDireccion, d.telefonoAlterno && 'Tel. alterno: ' + d.telefonoAlterno, d.notasEntrega].filter(Boolean) : [];
     const notas = (d.lineas || []).filter((l) => l.nota).length;
-    let alto = 250 + dirLineas.length * 20 + (d.telefonoNegocio ? 20 : 0) + (d.lineas || []).length * 24 + notas * 16 + 70;
+    let alto = 250 + dirLineas.length * 20 + (d.telefonoNegocio ? 20 : 0) + (d.lineas || []).length * 24 + notas * 16 + 30;
     if (entregaTxt.length) alto += 52 + entregaTxt.length * 26;
     if (d.esDomicilio && d.costoEnvio > 0) alto += 24;
     if (d.esDomicilio) alto += 40 + domLineas.length * 18;
     else if (d.clienteNombre) alto += 30;
-    if (recoger) alto += 40;
+    alto += recoger ? 70 : 40;
 
     canvas.width = W * ESC_;
     canvas.height = alto * ESC_;
@@ -141,7 +144,7 @@ const Recibo = (() => {
     ctx.textBaseline = 'top';
     ctx.textAlign = 'center';
     let y = 20;
-    const centro = (t, fuente) => { ctx.font = fuente; ctx.fillText(recortar(ctx, t, W - M * 2), W / 2, y); };
+    const centro = (t, fuente) => { ctx.font = fuente; ctx.textAlign = 'center'; ctx.fillText(recortar(ctx, t, W - M * 2), W / 2, y); };
     const linea = () => { ctx.strokeStyle = '#ccc'; ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke(); };
 
     centro(NEGOCIO, 'bold 20px sans-serif'); y += 30;
@@ -149,10 +152,26 @@ const Recibo = (() => {
     if (d.telefonoNegocio) { centro(`Tel: ${d.telefonoNegocio}`, '13px sans-serif'); y += 20; }
     y += 4;
     centro(recoger ? 'COMPROBANTE PARA RECOGER' : 'RECIBO DE PAGO', 'bold 15px sans-serif'); y += 22;
-    if (recoger) { centro('SU ROPA', 'bold 15px sans-serif'); y += 22; }
-    const f = new Date(recoger && d.fechaPedido ? d.fechaPedido : d.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' });
-    centro(f, '13px sans-serif'); y += 20;
-    centro(`${recoger ? 'Pedido' : 'Recibo'} #${d.numeroRecibo}${d.cajero ? ' · ' + d.cajero : ''}`, '13px sans-serif'); y += 24;
+    if (recoger) { centro('SU ROPA', 'bold 15px sans-serif'); y += 26; }
+    const f = new Date(recoger ? (d.fechaPedido || d.fecha) : (d.fechaPago || d.fecha)).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' });
+    if (recoger) {
+      // Número de pedido grande, en recuadro: es lo que el cliente presenta.
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.strokeRect(W / 2 - 90, y, 180, 70);
+      y += 7;
+      centro('PEDIDO', 'bold 12px sans-serif'); y += 16;
+      centro(`#${d.numeroRecibo}`, 'bold 34px sans-serif'); y += 57;
+      centro(`Recibido: ${f}`, '13px sans-serif'); y += 20;
+      if (d.cajero) { centro(`Atendió: ${d.cajero}`, '13px sans-serif'); y += 20; }
+    } else {
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+      ctx.strokeRect(W / 2 - 70, y, 140, 38);
+      y += 7;
+      centro('PAGADO', 'bold 22px sans-serif'); y += 41;
+      centro(`Recibo #${d.numeroRecibo} · ${f}`, '13px sans-serif'); y += 20;
+      if (d.cajero) { centro(`Cobró: ${d.cajero}`, '13px sans-serif'); y += 20; }
+    }
+    ctx.lineWidth = 1; y += 4;
     linea(); y += 12;
 
     if (entregaTxt.length) {
@@ -175,10 +194,10 @@ const Recibo = (() => {
     }
     linea(); y += 14;
     ctx.font = 'bold 16px sans-serif';
-    ctx.textAlign = 'left'; ctx.fillText(recoger ? 'Total a pagar' : 'Total pagado', M, y);
+    ctx.textAlign = 'left'; ctx.fillText(recoger ? 'A pagar al recoger' : 'Total pagado', M, y);
     ctx.textAlign = 'right'; ctx.font = 'bold 20px sans-serif'; ctx.fillText(moneda(d.total), W - M, y); y += 30;
-    if (!recoger) { centro(`Método de pago: ${ETIQUETA_PAGO[d.metodoPago] || ''}`, '13px sans-serif'); y += 24; }
-    else { centro('(se paga al recoger)', 'italic 13px sans-serif'); y += 24; }
+    if (!recoger) { centro(`Pagado con: ${ETIQUETA_PAGO[d.metodoPago] || ''}`, '13px sans-serif'); y += 24; }
+    else { centro('PENDIENTE DE PAGO', 'bold 14px sans-serif'); y += 24; }
 
     ctx.textAlign = 'left';
     if (d.esDomicilio) {

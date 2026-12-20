@@ -161,7 +161,7 @@
   // secciones delicadas piden código cuando hay vendedores con código, porque
   // en una tablet compartida la sesión abierta suele ser la de la dueña.
   const PAGINA = (location.pathname.match(/\/(\w+)\.html$/) || [])[1] || '';
-  const SECCION_CON_CODIGO = { productos: ['precios', 'Entrar a Productos'], reportes: ['reportes', 'Entrar a Reportes'] };
+  const SECCION_CON_CODIGO = { productos: ['precios', 'Entrar a Productos'], reportes: ['admin', 'Entrar a Reportes'] };
   async function protegerPagina(sesion) {
     try {
       const u = await DB.obtenerPorId(DB.STORES.USUARIOS, sesion.id);
@@ -184,9 +184,10 @@
       if (sec && typeof Pin !== 'undefined') {
         // Mientras se pide el código, el contenido no se ve (cifras de ganancia, precios).
         document.body.classList.add('esperando-codigo');
-        const ok = await Pin.exigir(sec[0], sec[1]);
-        if (!ok) { window.location.href = 'venta.html'; return; }
+        const quien = await Pin.exigir(sec[0], sec[1]);
+        if (!quien) { window.location.href = 'venta.html'; return; }
         document.body.classList.remove('esperando-codigo');
+        window.dispatchEvent(new CustomEvent('codigo-ok', { detail: quien }));
       }
     } catch (err) { /* sin base todavía: la página sigue como estaba */ }
   }

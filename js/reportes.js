@@ -5,7 +5,7 @@
 document.addEventListener('DOMContentLoaded', async () => {
   // Reportes es solo para administrador: un cajero que escriba la dirección
   // a mano vuelve a Inicio.
-  const sesion = Auth.requerirPermiso('reportes', '../index.html', 'inicio.html');
+  const sesion = Auth.requerirAdmin('../index.html', 'inicio.html');
   if (!sesion) return;
 
   document.getElementById('nombre-usuario-activo').textContent = sesion.nombre;
@@ -324,7 +324,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const motivo = window.prompt('Motivo de la cancelación (opcional):', '') || '';
 
-    const responsable = await Pin.pedir('Cancelar venta', 'reportes');
+    const responsable = await Pin.pedir('Cancelar venta', 'admin');
     if (!responsable) return;
 
     const ventaActualizada = {
@@ -528,7 +528,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     botonMasVentas.textContent = `Mostrar más (${Math.max(restantes, 0)} restantes)`;
 
     for (const venta of ventasPeriodo.slice(0, limiteVentasTabla)) {
-      const nombreCajero = await obtenerNombreCajero(venta.usuarioId);
+      const nombreCajero = await obtenerNombreCajero(venta.cobradoPorId ?? venta.usuarioId);
       const fechaFormateada = new Date(venta.fecha).toLocaleString('es-GT', {
         day: '2-digit',
         month: '2-digit',

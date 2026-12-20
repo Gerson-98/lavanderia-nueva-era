@@ -1,21 +1,23 @@
 /**
- * pin.js — Ventana para pedir el código de vendedor (4 dígitos).
+ * pin.js — Ventana para pedir el código de vendedor (3 a 8 números).
  *
- * Pin.pedir(titulo, permiso) → Promise<{ id, nombre } | null>
- *   Pide el código y devuelve a la persona dueña. Si esa persona no tiene el
- *   permiso (ver Auth.PERMISOS), lo dice y vuelve a pedir. Si todavía no hay
- *   ningún código creado, no pregunta y usa a quien tiene la sesión abierta
- *   (así una dueña que trabaja sola nunca ve el teclado).
+ * Pin.pedir(titulo, permiso) → Promise<{ id, nombre, admin } | null>
+ *   Pide el código SIEMPRE (también a la administración) y devuelve a la
+ *   persona dueña. Si esa persona no tiene el permiso (ver Auth.PERMISOS), lo
+ *   dice y vuelve a pedir. permiso 'admin' = solo administración.
+ *   Si todavía no hay ningún código creado, avisa y ofrece ir a Usuarios.
  *
- *   La administradora sin código puede entrar con su contraseña
- *   ("Entrar con contraseña"), para que nunca quede bloqueada.
+ * Pin.exigir(permiso, titulo) → Promise<persona | null>
+ *   Para entrar a una sección (Reportes, Productos…): pide el código una vez
+ *   y lo recuerda unos minutos en esta pestaña.
  *
- * Pin.exigir(permiso, titulo) → Promise<boolean>
- *   Para entrar a una sección (Reportes, Productos, Precios…): pide el código
- *   una vez y lo recuerda unos minutos en esta pestaña.
+ * Pin.adminEn(permiso) → boolean
+ *   ¿La sección se abrió con el código de una administradora? (para mostrar
+ *   costos y ganancias solo a ella).
  */
 const Pin = (() => {
-  const LONGITUD = 4;
+  const MIN = 3;
+  const MAX = 8;
   const MAX_FALLOS = 5;
   const ESPERA_MS = 30000;
   const RECUERDO_MS = 10 * 60 * 1000;
@@ -25,12 +27,12 @@ const Pin = (() => {
   let bloqueadoHasta = 0;
 
   const NOMBRE_PERMISO = {
-    vender: 'recibir ropa y vender',
+    vender: 'recibir pedidos',
     cobrar: 'cobrar y entregar pedidos',
     caja: 'abrir o cerrar caja',
     clientes: 'ver clientes',
     precios: 'cambiar precios',
-    reportes: 'ver reportes',
+    admin: 'entrar aquí (solo administración)',
   };
 
   function pedir(titulo = 'Ingresa tu código', permiso = null) {
@@ -38,20 +40,15 @@ const Pin = (() => {
     if (enCurso) return enCurso;
 
     const promesa = (async () => {
-      let hayPins = false;
+      let hayPins = true;
       try {
         hayPins = await Auth.hayPinsConfigurados();
       } catch (err) {
-        hayPins = false;
+        hayPins = true;
       }
       if (!hayPins) {
-        const sesion = Auth.obtenerSesion();
-        if (!sesion) return null;
-        if (!Auth.puede(sesion, permiso)) {
-          alert(`Tu cuenta no tiene permiso para ${NOMBRE_PERMISO[permiso] || 'esto'}.`);
-          return null;
-        }
-        return { id: sesion.id, nombre: sesion.nombre };
+        avisarSinCodigos();
+        return null;
       }
       return mostrarVentana(titulo, permiso);
     })();
@@ -64,58 +61,82 @@ const Pin = (() => {
 
   async function exigir(permiso, titulo) {
     const clave = 'pin_ok_' + permiso;
-    const hasta = Number(sessionStorage.getItem(clave) || 0);
-    if (hasta > Date.now()) return true;
+    try {
+      const guardado = JSON.parse(sessionStorage.getItem(clave) || 'null');
+      if (guardado && guardado.hasta > Date.now()) return guardado;
+    } catch (e) { /* valor viejo: se vuelve a pedir */ }
     const quien = await pedir(titulo, permiso);
-    if (!quien) return false;
-    sessionStorage.setItem(clave, String(Date.now() + RECUERDO_MS));
-    return true;
+    if (!quien) return null;
+    const registro = { ...quien, hasta: Date.now() + RECUERDO_MS };
+    sessionStorage.setItem(clave, JSON.stringify(registro));
+    return registro;
   }
 
+  function adminEn(permiso) {
+    try {
+      const g = JSON.parse(sessionStorage.getItem('pin_ok_' + permiso) || 'null');
+      return !!(g && g.hasta > Date.now() && g.admin);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // ---------- Sin códigos todavía ----------
+  function avisarSinCodigos() {
+    const sesion = Auth.obtenerSesion();
+    const esAdmin = Auth.esAdministrador(sesion);
+    const enPages = /\/pages\//.test(location.pathname);
+    const fondo = document.createElement('div');
+    fondo.className = 'fondo-modal pin-fondo';
+    fondo.innerHTML = `
+      <div class="tarjeta-modal pin-tarjeta pin-sin-codigos" role="dialog" aria-modal="true">
+        <button type="button" class="boton-cerrar-modal-x" aria-label="Cerrar">✕</button>
+        <div class="pin-sin-codigos__icono" aria-hidden="true">🔑</div>
+        <h3>Primero crea los códigos de vendedor</h3>
+        <p>Cada persona pone su código al recibir y al cobrar un pedido. Así queda anotado quién hizo qué.</p>
+        ${esAdmin
+          ? `<a class="boton boton-primario" href="${enPages ? '' : 'pages/'}usuarios.html">Crear códigos ahora</a>`
+          : '<p><b>Pide a la administración que te cree tu código.</b></p>'}
+        <button type="button" class="boton boton-secundario" data-cerrar>Ahora no</button>
+      </div>`;
+    const cerrar = () => fondo.remove();
+    fondo.addEventListener('click', (e) => {
+      if (e.target === fondo || e.target.closest('.boton-cerrar-modal-x, [data-cerrar]')) cerrar();
+    });
+    document.body.appendChild(fondo);
+  }
+
+  // ---------- Teclado ----------
   function mostrarVentana(titulo, permiso) {
     return new Promise((resolve) => {
       const fondo = document.createElement('div');
       fondo.className = 'fondo-modal pin-fondo';
 
-      const teclas = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
+      const teclas = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'];
       fondo.innerHTML = `
         <div class="tarjeta-modal pin-tarjeta" role="dialog" aria-modal="true">
           <button type="button" class="boton-cerrar-modal-x" aria-label="Cancelar">✕</button>
           <h3 class="pin-titulo"></h3>
-          <div class="pin-con-codigo">
-            <p class="pin-ayuda">Escribe tu código de vendedor</p>
-            <div class="pin-puntos">${'<span></span>'.repeat(LONGITUD)}</div>
-            <div class="pin-mensaje" aria-live="polite"></div>
-            <div class="pin-teclado">
-              ${teclas
-                .map((t) => (t === ''
-                  ? '<span></span>'
-                  : `<button type="button" class="pin-tecla" data-tecla="${t}">${t}</button>`))
-                .join('')}
-            </div>
-            <button type="button" class="pin-usar-clave">🔐 Entrar con contraseña de administración</button>
+          <p class="pin-ayuda">Escribe tu código de vendedor</p>
+          <div class="pin-puntos" aria-live="polite"></div>
+          <div class="pin-mensaje" aria-live="polite"></div>
+          <div class="pin-teclado">
+            ${teclas.map((t) => `<button type="button" class="pin-tecla${t === '✓' ? ' pin-tecla--ok' : t === '⌫' ? ' pin-tecla--borrar' : ''}" data-tecla="${t}" aria-label="${t === '✓' ? 'Aceptar' : t === '⌫' ? 'Borrar' : t}">${t}</button>`).join('')}
           </div>
-          <form class="pin-con-clave oculto">
-            <p class="pin-ayuda">Contraseña de administración</p>
-            <input type="password" class="pin-clave" autocomplete="current-password" />
-            <div class="pin-mensaje pin-mensaje--clave" aria-live="polite"></div>
-            <button type="submit" class="boton boton-primario">Entrar</button>
-            <button type="button" class="pin-usar-codigo">🔢 Usar código</button>
-          </form>
         </div>`;
       fondo.querySelector('.pin-titulo').textContent = titulo;
 
-      const conCodigoEl = fondo.querySelector('.pin-con-codigo');
-      const conClaveEl = fondo.querySelector('.pin-con-clave');
-      const claveEl = fondo.querySelector('.pin-clave');
-      const puntos = Array.from(fondo.querySelectorAll('.pin-puntos span'));
+      const puntosEl = fondo.querySelector('.pin-puntos');
       const mensajeEl = fondo.querySelector('.pin-mensaje');
+      const okEl = fondo.querySelector('.pin-tecla--ok');
       let digitos = '';
       let verificando = false;
       let cerrado = false;
 
       function pintar() {
-        puntos.forEach((p, i) => p.classList.toggle('pin-punto--lleno', i < digitos.length));
+        const n = Math.max(digitos.length, MIN);
+        puntosEl.innerHTML = Array.from({ length: n }, (_, i) => `<span class="${i < digitos.length ? 'pin-punto--lleno' : ''}"></span>`).join('');
+        okEl.disabled = digitos.length < MIN;
       }
 
       function cerrar(resultado) {
@@ -126,24 +147,17 @@ const Pin = (() => {
         resolve(resultado);
       }
 
-      // ¿La persona identificada puede hacer esto?
-      function aceptar(usuario, mensaje) {
-        if (!Auth.puede(usuario, permiso)) {
-          mensaje.textContent = `${(usuario.nombre || '').split(/\s+/)[0]} no tiene permiso para ${NOMBRE_PERMISO[permiso] || 'esto'}.`;
-          return false;
-        }
-        fallos = 0;
-        cerrar({ id: usuario.id, nombre: usuario.nombre });
-        return true;
-      }
-
       function sacudir() {
-        const el = fondo.querySelector('.pin-puntos');
-        el.classList.add('pin-puntos--error');
-        setTimeout(() => el.classList.remove('pin-puntos--error'), 400);
+        puntosEl.classList.add('pin-puntos--error');
+        setTimeout(() => puntosEl.classList.remove('pin-puntos--error'), 400);
       }
 
       async function comprobar() {
+        if (digitos.length < MIN) {
+          mensajeEl.textContent = `El código tiene al menos ${MIN} números.`;
+          sacudir();
+          return;
+        }
         if (Date.now() < bloqueadoHasta) {
           const seg = Math.ceil((bloqueadoHasta - Date.now()) / 1000);
           mensajeEl.textContent = `Demasiados intentos. Espera ${seg} segundos.`;
@@ -164,7 +178,13 @@ const Pin = (() => {
         pintar();
 
         if (usuario) {
-          if (!aceptar(usuario, mensajeEl)) sacudir();
+          if (!Auth.puede(usuario, permiso)) {
+            mensajeEl.textContent = `${(usuario.nombre || '').split(/\s+/)[0]} no puede ${NOMBRE_PERMISO[permiso] || 'hacer esto'}.`;
+            sacudir();
+            return;
+          }
+          fallos = 0;
+          cerrar({ id: usuario.id, nombre: usuario.nombre, admin: Auth.esAdministrador(usuario) });
           return;
         }
         fallos += 1;
@@ -180,51 +200,22 @@ const Pin = (() => {
 
       function presionar(tecla) {
         if (verificando || cerrado) return;
+        if (tecla === '✓') return comprobar();
         mensajeEl.textContent = '';
-        if (tecla === '⌫') {
-          digitos = digitos.slice(0, -1);
-        } else if (digitos.length < LONGITUD) {
-          digitos += tecla;
-        }
+        if (tecla === '⌫') digitos = digitos.slice(0, -1);
+        else if (digitos.length < MAX) digitos += tecla;
         pintar();
-        if (digitos.length === LONGITUD) comprobar();
       }
 
       function alTeclear(e) {
         if (e.key === 'Escape') return cerrar(null);
-        if (conCodigoEl.classList.contains('oculto')) return;
         if (/^\d$/.test(e.key)) presionar(e.key);
         else if (e.key === 'Backspace') presionar('⌫');
+        else if (e.key === 'Enter') { e.preventDefault(); presionar('✓'); }
       }
 
       fondo.querySelectorAll('.pin-tecla').forEach((b) => {
         b.addEventListener('click', () => presionar(b.dataset.tecla));
-      });
-      fondo.querySelector('.pin-usar-clave').addEventListener('click', () => {
-        conCodigoEl.classList.add('oculto');
-        conClaveEl.classList.remove('oculto');
-        claveEl.focus();
-      });
-      fondo.querySelector('.pin-usar-codigo').addEventListener('click', () => {
-        conClaveEl.classList.add('oculto');
-        conCodigoEl.classList.remove('oculto');
-      });
-      conClaveEl.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const msg = fondo.querySelector('.pin-mensaje--clave');
-        if (Date.now() < bloqueadoHasta) {
-          msg.textContent = 'Demasiados intentos. Espera un momento.';
-          return;
-        }
-        const admin = await Auth.verificarPasswordAdmin(claveEl.value);
-        claveEl.value = '';
-        if (admin) return aceptar(admin, msg);
-        fallos += 1;
-        if (fallos >= MAX_FALLOS) {
-          fallos = 0;
-          bloqueadoHasta = Date.now() + ESPERA_MS;
-        }
-        msg.textContent = 'Contraseña incorrecta.';
       });
       fondo.querySelector('.boton-cerrar-modal-x').addEventListener('click', () => cerrar(null));
       fondo.addEventListener('click', (e) => {
@@ -232,9 +223,10 @@ const Pin = (() => {
       });
       document.addEventListener('keydown', alTeclear);
 
+      pintar();
       document.body.appendChild(fondo);
     });
   }
 
-  return { pedir, exigir };
+  return { pedir, exigir, adminEn, MIN, MAX };
 })();

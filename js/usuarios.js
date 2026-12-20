@@ -282,7 +282,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Aviso: la dueña sin código cuando ya hay vendedores con código.
     const yo = todos.find((u) => u.id === sesion.id);
     const hayCodigos = todos.some((u) => u.activo !== false && u.pinHash);
-    document.getElementById('aviso-mi-codigo').classList.toggle('oculto', !(yo && !yo.pinHash && hayCodigos));
+    document.getElementById('aviso-mi-codigo').classList.toggle('oculto', !(yo && !yo.pinHash));
     document.getElementById('boton-mi-codigo').onclick = () => yo && abrirModal(yo);
     const usuarios = todos.filter((u) => u.rol !== 'vendedor');
 
@@ -363,7 +363,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       campoVendedorNombre.value = vendedor.nombre;
       campoVendedorActivo.checked = vendedor.activo !== false;
       campoVendedorActivoWrap.classList.remove('oculto');
-      notaPinVendedor.textContent = 'Deja el código vacío para no cambiarlo. Cada vendedor debe tener uno distinto.';
+      notaPinVendedor.textContent = '¿Cambiar su código? Escribe el nuevo aquí. Déjalo vacío para no cambiarlo.';
       pintarPermisos(permisosVendedorEl, Auth.permisosDe(vendedor));
     } else {
       tituloVendedor.textContent = 'Nuevo vendedor';
@@ -396,7 +396,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     if (!idExistente && !pin) {
-      mostrarErrorVendedor('El código de 4 números es obligatorio.');
+      mostrarErrorVendedor('El código es obligatorio (3 o más números).');
       return;
     }
 

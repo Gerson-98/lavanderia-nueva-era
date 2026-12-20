@@ -33,9 +33,12 @@
     <main class="app-main">
       <div class="app-main__header">
         <h2>Catálogo de productos</h2>
-        <button class="boton boton-primario boton-ancho-auto" id="boton-nuevo-producto">
-          + Nuevo producto
-        </button>
+        <div class="app-main__acciones">
+          <button class="boton boton-secundario boton-ancho-auto oculto" id="boton-costos" type="button">💰 Costos</button>
+          <button class="boton boton-primario boton-ancho-auto" id="boton-nuevo-producto">
+            + Nuevo producto
+          </button>
+        </div>
       </div>
 
       <input
@@ -96,7 +99,7 @@
           <p class="ayuda-campo">La media docena se cobra a la mitad del precio de la docena.</p>
         </div>
 
-        <details class="costo-detalle" id="detalle-costo">
+        <details class="costo-detalle oculto" id="detalle-costo">
           <summary>💰 Costo para calcular la ganancia <small>(opcional)</small></summary>
           <p class="ayuda-campo">Lo que te cuesta a ti (jabón, luz, agua…) por la misma cantidad del precio.</p>
           <div class="campo-doble">

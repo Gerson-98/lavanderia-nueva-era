@@ -130,9 +130,16 @@ const ImpresoraBLE = (() => {
     negrita(false);
     if (venta.direccionNegocio) envolver(venta.direccionNegocio).forEach(fila);
     if (venta.telefonoNegocio) fila(`Tel: ${venta.telefonoNegocio}`);
-    fila(new Date(venta.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' }));
+    fila('');
+    negrita(true);
+    grande(true);
+    fila('RECIBO DE PAGO');
+    grande(false);
+    negrita(false);
+    fila(`Pagado: ${new Date(venta.fechaPago || venta.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' })}`);
     fila(`Recibo #${venta.numeroRecibo}`);
-    fila(`Atendio: ${venta.cajero}`);
+    if (venta.cajero) fila(`Cobro: ${venta.cajero}`);
+    if (venta.clienteNombre && !venta.esDomicilio) fila(`Cliente: ${venta.clienteNombre}`);
     alinear(0);
     separador();
 
@@ -155,14 +162,17 @@ const ImpresoraBLE = (() => {
     fila('Total' + ' '.repeat(Math.max(COLUMNAS / 2 - 5 - montoTotal.length, 1)) + montoTotal);
     grande(false);
     negrita(false);
-    fila(`Metodo de pago: ${ETIQUETAS_PAGO[venta.metodoPago] || venta.metodoPago || ''}`);
-    const tipoPedido = venta.esPedidosYa ? 'Pedidos Ya' : venta.esDomicilio ? 'A domicilio' : 'Local';
-    fila(`Tipo de pedido: ${tipoPedido}`);
-
-    if (venta.esPedidosYa) {
-      separador();
-      fila('Pedidos Ya');
-      envolver(`Cliente: ${venta.clienteNombre || ''}`).forEach(fila);
+    fila(`Pagado con: ${ETIQUETAS_PAGO[venta.metodoPago] || venta.metodoPago || ''}`);
+    alinear(1);
+    negrita(true);
+    fila('*** PAGADO ***');
+    negrita(false);
+    alinear(0);
+    if (venta.fechaEntrega && venta.estado !== 'entregado') {
+      const f = new Date(venta.fechaEntrega);
+      let t = f.toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });
+      if (venta.entregaConHora) t += ', ' + f.toLocaleTimeString('es-GT', { hour: 'numeric', minute: '2-digit' });
+      envolver(`${venta.esDomicilio ? 'Se la llevamos' : 'Recoger'}: ${t}`).forEach(fila);
     }
 
     if (venta.esDomicilio) {
@@ -176,7 +186,7 @@ const ImpresoraBLE = (() => {
 
     separador();
     alinear(1);
-    fila('Gracias por su compra!');
+    fila('Gracias por su preferencia!');
     alinear(0);
     cortar();
 
@@ -194,11 +204,14 @@ const ImpresoraBLE = (() => {
     grande(false);
     if (venta.direccionNegocio) envolver(venta.direccionNegocio).forEach(fila);
     if (venta.telefonoNegocio) fila(`Tel: ${venta.telefonoNegocio}`);
+    fila('');
     negrita(true);
     fila('COMPROBANTE PARA RECOGER SU ROPA');
+    grande(true);
+    fila(`PEDIDO #${venta.numeroRecibo}`);
+    grande(false);
     negrita(false);
-    fila(new Date(venta.fechaPedido || venta.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' }));
-    fila(`Pedido #${venta.numeroRecibo}`);
+    fila(`Recibido: ${new Date(venta.fechaPedido || venta.fecha).toLocaleString('es-GT', { dateStyle: 'medium', timeStyle: 'short' })}`);
     if (venta.clienteNombre) fila(`Cliente: ${venta.clienteNombre}`);
     alinear(0);
     separador();
@@ -222,10 +235,13 @@ const ImpresoraBLE = (() => {
     negrita(true);
     grande(true);
     const monto = formatearMoneda(venta.total);
-    fila('Total' + ' '.repeat(Math.max(COLUMNAS / 2 - 5 - monto.length, 1)) + monto);
+    fila('A pagar' + ' '.repeat(Math.max(COLUMNAS / 2 - 7 - monto.length, 1)) + monto);
     grande(false);
     negrita(false);
     alinear(1);
+    negrita(true);
+    fila('*** PENDIENTE DE PAGO ***');
+    negrita(false);
     fila('(se paga al recoger)');
     separador();
     fila('Presente este comprobante');

@@ -166,6 +166,7 @@ const CobroPendiente = (() => {
     $('[data-cp-vuelto]').classList.add('oculto');
     $('.cp-quien').textContent = `Pedido #${v.numeroRecibo}${cliente ? ' · ' + cliente : ''}`;
     $('.cp-total strong').textContent = dinero(v.total);
+    fondo.querySelectorAll('[data-cp-monto]').forEach((c) => c.classList.toggle('oculto', c.dataset.cpMonto !== 'exacto' && Number(c.dataset.cpMonto) < v.total));
     $('[data-cp-sin]').classList.toggle('oculto', !permitirSinCobrar);
     error('');
     mostrarOtros(false);

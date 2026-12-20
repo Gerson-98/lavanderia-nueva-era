@@ -57,7 +57,7 @@
       </div>
 
       <div id="aviso-mi-codigo" class="aviso-mi-codigo oculto">
-        <span>🔑 Hay vendedores con código: en cada venta y cobro se pide el código. Ponte uno tú también para atender más rápido (o usa tu contraseña en la ventana del código).</span>
+        <span>🔑 Te falta tu código. Se pide al recibir y al cobrar cada pedido, también a la administración.</span>
         <button type="button" class="boton boton-secundario boton-ancho-auto" id="boton-mi-codigo">Poner mi código</button>
       </div>
 
@@ -71,7 +71,7 @@
       <div class="app-main__header" style="margin-top:32px;">
         <div>
           <h2>🧾 Vendedores</h2>
-          <p class="subtitulo-seccion">Nombre y código de 4 números. No inician sesión: ponen su código al recibir un pedido, cobrar o abrir caja, y así queda registrado quién hizo qué. Tú decides qué puede hacer cada uno.</p>
+          <p class="subtitulo-seccion">Nombre y código (3 o más números). No inician sesión: ponen su código al recibir un pedido, cobrar o abrir caja, y así queda registrado quién hizo qué. Tú decides qué puede hacer cada uno.</p>
         </div>
         <button class="boton boton-primario boton-ancho-auto" id="boton-nuevo-vendedor">
           + Nuevo vendedor
@@ -104,8 +104,8 @@
         </div>
 
         <div class="campo">
-          <label for="vendedor-pin">🔑 Código (4 números)</label>
-          <input type="text" id="vendedor-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Ej. 2222" />
+          <label for="vendedor-pin">🔑 Código (3 o más números)</label>
+          <input type="text" id="vendedor-pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Ej. 2222" />
           <p class="nota-password" id="nota-pin-vendedor" style="margin:6px 0 0;">
             Cada vendedor debe tener un código distinto.
           </p>
@@ -175,8 +175,8 @@
         </p>
 
         <div class="campo">
-          <label for="usuario-pin">🔑 Código de venta (opcional)</label>
-          <input type="text" id="usuario-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Ej. 2222" />
+          <label for="usuario-pin">🔑 Código de vendedor (3 o más números)</label>
+          <input type="text" id="usuario-pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Ej. 2222" />
           <p class="nota-password" id="nota-pin" style="margin:6px 0 0;">
             Solo si esta persona también vende con su propia cuenta (ej. la administradora). Para el personal de ventas usa "Nuevo vendedor". El código debe ser distinto al de los demás.
           </p>

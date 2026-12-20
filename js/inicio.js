@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       .then(async (hay) => {
         // Solo tiene sentido avisar si hay más de una persona que vende.
         const activos = (await DB.obtenerTodos(DB.STORES.USUARIOS)).filter((u) => u.activo !== false);
-        if (!hay && activos.length > 1) document.getElementById('aviso-codigos').classList.remove('oculto');
+        if (!hay && activos.length >= 1) document.getElementById('aviso-codigos').classList.remove('oculto');
       })
       .catch(() => {});
   }

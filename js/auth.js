@@ -63,18 +63,18 @@ const Auth = {
     return { id, ...nuevoUsuario };
   },
 
-  // ---------- Código de vendedor (PIN de 4 dígitos) ----------
+  // ---------- Código de vendedor (3 a 8 números) ----------
   // Identifica quién hace cada venta, caja, gasto o cancelación sin tener
   // que iniciar sesión de nuevo. Se guarda cifrado, igual que la contraseña.
 
   esPinValido(pin) {
-    return /^\d{4}$/.test(pin || '');
+    return /^\d{3,8}$/.test(pin || '');
   },
 
   // Lanza un error si el PIN es inválido o ya lo usa otro usuario.
   async validarPinDisponible(pin, idExcluir = null) {
     if (!this.esPinValido(pin)) {
-      throw new Error('El código de venta debe tener exactamente 4 números.');
+      throw new Error('El código debe tener de 3 a 8 números.');
     }
     const usuarios = await DB.obtenerTodos(DB.STORES.USUARIOS);
     for (const u of usuarios) {
@@ -144,9 +144,8 @@ const Auth = {
     { clave: 'caja', icono: '🗄️', texto: 'Abrir y cerrar caja', ayuda: 'También registrar gastos' },
     { clave: 'clientes', icono: '👤', texto: 'Ver y editar clientes', ayuda: 'Pestaña Clientes' },
     { clave: 'precios', icono: '🏷️', texto: 'Cambiar precios y prendas', ayuda: 'Productos y ✏️ Precios' },
-    { clave: 'reportes', icono: '📊', texto: 'Ver reportes y ganancias', ayuda: 'Pestaña Reportes' },
   ],
-  PERMISOS_BASE: { vender: true, cobrar: true, caja: true, clientes: true, precios: false, reportes: false },
+  PERMISOS_BASE: { vender: true, cobrar: true, caja: true, clientes: true, precios: false },
 
   permisosDe(usuario) {
     if (this.esAdministrador(usuario)) {
@@ -282,7 +281,7 @@ const Auth = {
     if (this.esAdministrador(sesion)) return;
     const quitar = ['nav-usuarios', 'nav-respaldo'];
     const p = this.permisosDe(sesion);
-    if (!p.reportes) quitar.push('nav-reportes');
+    quitar.push('nav-reportes'); // Reportes y ganancias: solo administración
     if (!p.precios) quitar.push('nav-productos');
     if (!p.clientes) quitar.push('nav-clientes');
     if (!p.caja) quitar.push('nav-caja');
@@ -295,7 +294,7 @@ const Auth = {
   // Igual que requerirSesion, pero además exige rol administrador.
   // rutaSinPermiso es a dónde mandar a un cajero que intente entrar.
   // Exige sesión y el permiso dado (la administración siempre pasa).
-  PERMISO_PAGINA: { caja: 'caja', productos: 'precios', clientes: 'clientes', reportes: 'reportes' },
+  PERMISO_PAGINA: { caja: 'caja', productos: 'precios', clientes: 'clientes', reportes: 'admin' },
 
   requerirPermiso(permiso, redirectA = 'index.html', rutaSinPermiso = 'venta.html') {
     const sesion = this.requerirSesion(redirectA);

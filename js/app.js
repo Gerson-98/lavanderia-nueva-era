@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('acceso-subtitulo').textContent = 'Bienvenida. Crea la cuenta de administración para empezar.';
       $('campo-nombre').classList.remove('oculto');
       $('campo-password2').classList.remove('oculto');
+      $('campo-pin').classList.remove('oculto');
       $('acceso-password').autocomplete = 'new-password';
       botonEl.textContent = 'Crear cuenta y empezar';
       $('acceso-nota').textContent = 'Anota tu usuario y contraseña en un lugar seguro: sirven para abrir la app.';
@@ -42,6 +43,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('acceso-subtitulo').textContent = 'Inicia sesión para continuar';
       $('campo-nombre').classList.add('oculto');
       $('campo-password2').classList.add('oculto');
+      $('campo-pin').classList.add('oculto');
       botonEl.textContent = 'Entrar';
       const ultimo = localStorage.getItem('lavanderia_ultimo_usuario') || '';
       $('acceso-usuario').value = ultimo;
@@ -69,10 +71,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const nombre = $('acceso-nombre').value.trim();
         if (!nombre) throw new Error('Escribe tu nombre.');
         if (!/^[a-z0-9._-]{3,}$/.test(usuario)) throw new Error('El usuario debe tener al menos 3 letras o números, sin espacios.');
-        if (password.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+        if (password.length < 4) throw new Error('La contraseña debe tener al menos 4 caracteres.');
+        const pin = $('acceso-pin').value.trim();
+        if (!/^\d{3,8}$/.test(pin)) throw new Error('Tu código de vendedor debe tener de 3 a 8 números.');
         if (password !== $('acceso-password2').value) throw new Error('Las contraseñas no coinciden.');
         if (await Auth.existeAlgunUsuario()) throw new Error('Ya existe una cuenta. Recarga la página.');
-        await Auth.crearUsuario({ nombre, usuario, password, rol: 'administrador' });
+        const creada = await Auth.crearUsuario({ nombre, usuario, password, rol: 'administrador' });
+        await Auth.establecerPin(creada.id, pin);
         await Inicial.sembrar();
       } else {
         if (Date.now() < bloqueadoHasta) {

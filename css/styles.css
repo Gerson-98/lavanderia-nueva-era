@@ -3371,3 +3371,31 @@ body.esperando-codigo .app-main { visibility: hidden; }
   .chip-estado { min-height: 44px; padding: 0 12px; font-size: 15px; }
   .plista__fila { grid-template-columns: 44px minmax(0, 1fr) auto 14px; column-gap: 8px; }
 }
+
+/* ---------- v15: teclado de código de 3 a 8 números ---------- */
+.pin-puntos { min-height: 22px; flex-wrap: wrap; }
+.pin-tecla--ok { background: var(--color-primario); border-color: var(--color-primario); color: #fff; }
+.pin-tecla--ok:disabled { opacity: .35; cursor: default; }
+.pin-tecla--ok:not(:disabled):active { background: var(--color-primario-oscuro); color: #fff; }
+.pin-tecla--borrar { font-size: 20px; color: var(--color-texto-suave); }
+.pin-sin-codigos { text-align: center; display: flex; flex-direction: column; gap: 12px; }
+.pin-sin-codigos h3 { margin: 0; }
+.pin-sin-codigos p { margin: 0; color: var(--color-texto-suave); line-height: 1.45; }
+.pin-sin-codigos__icono { font-size: 44px; line-height: 1; }
+.pin-sin-codigos .boton { text-decoration: none; display: flex; justify-content: center; align-items: center; }
+.acceso__ayuda { display: block; margin-top: 6px; font-size: 13px; color: var(--color-texto-suave); }
+
+/* ---------- v15: costos (solo administración) ---------- */
+.app-main__acciones { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.costos-faltan { display: block; margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: #fff4e0; color: #8a4b00; font-weight: 800; font-size: 13px; width: fit-content; }
+.costos-faltan--ok { background: #e3f5e8; color: #1e7a3d; }
+.precio-fila--sin-costo { border-color: #f0b35a; background: #fffaf2; }
+.ganancia__costos { margin-top: 8px; width: auto; }
+.ganancia__enlace { margin-top: 6px; border: 0; background: none; padding: 6px 0; color: var(--color-primario-oscuro); font-weight: 800; font-size: 14px; cursor: pointer; }
+
+/* ---------- v15: recibo de pago vs comprobante para recoger ---------- */
+.recibo-numero { margin: 8px auto 6px; padding: 6px 18px 8px; width: fit-content; border: 2.5px dashed #92400e; border-radius: 12px; text-align: center; color: #92400e; }
+.recibo-numero small { display: block; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.recibo-numero strong { display: block; font-size: 34px; line-height: 1.05; font-weight: 900; }
+.recibo-sello { margin: 8px auto 6px; padding: 4px 18px; width: fit-content; border: 3px solid #15803d; border-radius: 10px; color: #15803d; font-size: 22px; font-weight: 900; letter-spacing: .12em; transform: rotate(-4deg); }
+.recibo-pendiente { margin: 4px 0 0; text-align: center; font-weight: 900; color: #92400e; }
