@@ -3,7 +3,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const sesion = Auth.requerirSesion('../index.html');
+  const sesion = Auth.requerirPermiso('clientes', '../index.html');
   if (!sesion) return;
 
   document.getElementById('nombre-usuario-activo').textContent = sesion.nombre;
@@ -245,7 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return 'Q ' + monto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const etiquetasMetodoPago = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
+  const etiquetasMetodoPago = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', transferencia: 'Transferencia', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
 
   async function abrirHistorialCliente(cliente) {
     tituloHistorialCliente.textContent = `Ventas de ${cliente.nombre}`;
@@ -283,8 +283,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           ? `${formatearMoneda(v.total || 0)} <span class="etiqueta-venta-cancelada" title="Venta cancelada">Cancelada</span>`
           : formatearMoneda(v.total || 0);
         return `
-          <tr class="${claseFila}">
-            <td>${v.numeroRecibo}</td>
+          <tr class="${claseFila} fila-clic" data-venta-id="${v.id}" tabindex="0" title="Ver qué se le vendió">
+            <td>${v.numeroRecibo} <span class="fila-clic__chev" aria-hidden="true">›</span></td>
             <td>${fecha}</td>
             <td>${entrega}</td>
             <td>${metodo}</td>
@@ -313,7 +313,42 @@ document.addEventListener('DOMContentLoaded', async () => {
           <tbody>${filas}</tbody>
         </table>
       </div>
+      <p class="ayuda-campo">Toca una venta para ver qué se le vendió.</p>
     `;
+    const porId = new Map(ventasCliente.map((v) => [v.id, v]));
+    contenidoHistorialCliente.querySelectorAll('.fila-clic').forEach((tr) => {
+      const abrir = () => alternarDetalle(tr, porId.get(Number(tr.dataset.ventaId)));
+      tr.addEventListener('click', abrir);
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } });
+    });
+  }
+
+  // Detalle de una venta (prendas, estado y quién la atendió), debajo de su fila.
+  const ESTADO_TXT = { recibido: '💧 Lavando', lavando: '💧 Lavando', secando: '🌬️ Secando', listo: '✅ Listo', entregado: '🎉 Entregado' };
+  async function alternarDetalle(tr, v) {
+    const sig = tr.nextElementSibling;
+    if (sig && sig.classList.contains('fila-detalle')) {
+      sig.remove();
+      tr.classList.remove('abierta');
+      return;
+    }
+    tr.classList.add('abierta');
+    const det = document.createElement('tr');
+    det.className = 'fila-detalle';
+    det.innerHTML = '<td colspan="5">Cargando…</td>';
+    tr.after(det);
+    const [lineas, usuarios] = await Promise.all([
+      DB.obtenerPorIndice(DB.STORES.DETALLE_VENTA, 'ventaId', v.id),
+      DB.obtenerTodos(DB.STORES.USUARIOS),
+    ]);
+    const nombre = (id, resp) => { const u = usuarios.find((x) => x.id === id); return (u && u.nombre) || resp || ''; };
+    const recibio = nombre(v.recibidoPorId != null ? v.recibidoPorId : v.usuarioId, v.recibidoPor);
+    const cobro = v.porCobrar === 1 ? '' : nombre(v.cobradoPorId, v.cobradoPor);
+    const items = lineas.map((l) => `<li><span>${l.cantidad} × ${escaparHtml(l.nombreProducto)}${l.nota ? ` <em>(${escaparHtml(l.nota)})</em>` : ''}</span><span>${formatearMoneda(l.subtotal != null ? l.subtotal : (l.precioUnitario + (l.extra || 0)) * l.cantidad)}</span></li>`).join('');
+    det.innerHTML = `<td colspan="5"><div class="detalle-venta-cliente">
+      <ul>${items || '<li>Sin detalle</li>'}</ul>
+      <p>${ESTADO_TXT[v.estado || 'entregado'] || ''}${v.porCobrar === 1 ? ' · ⏳ Por cobrar' : ''}${recibio ? ` · 📥 Recibió ${escaparHtml(recibio)}` : ''}${cobro ? ` · 💵 Cobró ${escaparHtml(cobro)}` : ''}</p>
+    </div></td>`;
   }
 
   document.getElementById('boton-cerrar-historial-cliente').addEventListener('click', () => {

@@ -88,13 +88,13 @@
   // lista (y se crea su página en /pages). Los ids nav-* los usa
   // Auth.aplicarPermisosNav para ocultar lo que un cajero no debe ver.
   const PESTANAS = [
+    { pagina: 'inicio', icono: '🏠', texto: 'Inicio' },
     { pagina: 'venta', icono: '🛒', texto: 'Vender' },
     { pagina: 'pedidos', icono: '📋', texto: 'Pedidos' },
-    { pagina: 'caja', icono: '💵', texto: 'Caja' },
-    { pagina: 'productos', icono: '🧺', texto: 'Productos' },
-    { pagina: 'clientes', icono: '👤', texto: 'Clientes' },
+    { pagina: 'caja', icono: '💵', texto: 'Caja', id: 'nav-caja' },
+    { pagina: 'productos', icono: '🏷️', texto: 'Productos', id: 'nav-productos' },
+    { pagina: 'clientes', icono: '👤', texto: 'Clientes', id: 'nav-clientes' },
     { pagina: 'reportes', icono: '📊', texto: 'Reportes', id: 'nav-reportes' },
-    { pagina: 'inicio', icono: '🏠', texto: 'Inicio' },
     { pagina: 'respaldo', icono: '☁️', texto: 'Respaldo', id: 'nav-respaldo' },
     { pagina: 'usuarios', icono: '⚙️', texto: 'Usuarios', id: 'nav-usuarios' },
   ];
@@ -151,9 +151,45 @@
     const nombreEl = document.getElementById('nombre-usuario-activo');
     if (sesion && nombreEl) {
       nombreEl.dataset.iniciales = iniciales(sesion.nombre);
-      nombreEl.title = Auth.esAdministrador(sesion) ? 'Administración' : 'Cajero';
+      nombreEl.title = Auth.esAdministrador(sesion) ? 'Administración' : 'Vendedor';
     }
+    if (sesion) protegerPagina(sesion);
   });
+
+  // Permisos al día: si la administración le cambió los permisos a esta
+  // cuenta, se toman de la base (la sesión guardada puede ser vieja). Y las
+  // secciones delicadas piden código cuando hay vendedores con código, porque
+  // en una tablet compartida la sesión abierta suele ser la de la dueña.
+  const PAGINA = (location.pathname.match(/\/(\w+)\.html$/) || [])[1] || '';
+  const SECCION_CON_CODIGO = { productos: ['precios', 'Entrar a Productos'], reportes: ['reportes', 'Entrar a Reportes'] };
+  async function protegerPagina(sesion) {
+    try {
+      const u = await DB.obtenerPorId(DB.STORES.USUARIOS, sesion.id);
+      if (!u || u.activo === false) {
+        Auth.logout();
+        window.location.href = '../index.html';
+        return;
+      }
+      if (u.rol !== sesion.rol || JSON.stringify(u.permisos || null) !== JSON.stringify(sesion.permisos || null)) {
+        Object.assign(sesion, { rol: u.rol, permisos: u.permisos });
+        localStorage.setItem('lavanderia_sesion', JSON.stringify(sesion));
+        Auth.aplicarPermisosNav(sesion);
+      }
+      const permiso = Auth.PERMISO_PAGINA[PAGINA];
+      if (permiso && !Auth.puede(sesion, permiso)) {
+        window.location.href = 'venta.html';
+        return;
+      }
+      const sec = SECCION_CON_CODIGO[PAGINA];
+      if (sec && typeof Pin !== 'undefined') {
+        // Mientras se pide el código, el contenido no se ve (cifras de ganancia, precios).
+        document.body.classList.add('esperando-codigo');
+        const ok = await Pin.exigir(sec[0], sec[1]);
+        if (!ok) { window.location.href = 'venta.html'; return; }
+        document.body.classList.remove('esperando-codigo');
+      }
+    } catch (err) { /* sin base todavía: la página sigue como estaba */ }
+  }
 
   window.Shell = { abrirCambioPerfil, iniciales };
 })();

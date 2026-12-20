@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'LavanderiaDB';
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 
 const STORES = {
   USUARIOS: 'usuarios',
@@ -127,9 +127,15 @@ function abrirDB() {
       // acumula años de datos). Se agregan también a bases ya existentes.
       const tx = event.target.transaction;
       const ventasStore = tx.objectStore(STORES.VENTAS);
-      ['cajaId', 'estado', 'clienteId', 'usuarioId', 'porCobrar'].forEach((campo) => {
+      // v9: quién recibió / cobró (reportes por persona), fecha de entrega,
+      // teléfono de cliente y prenda vendida.
+      ['cajaId', 'estado', 'clienteId', 'usuarioId', 'porCobrar', 'recibidoPorId', 'cobradoPorId', 'fechaEntrega'].forEach((campo) => {
         if (!ventasStore.indexNames.contains(campo)) ventasStore.createIndex(campo, campo, { unique: false });
       });
+      const clientesStore = tx.objectStore(STORES.CLIENTES);
+      if (!clientesStore.indexNames.contains('telefono')) clientesStore.createIndex('telefono', 'telefono', { unique: false });
+      const detalleStore = tx.objectStore(STORES.DETALLE_VENTA);
+      if (!detalleStore.indexNames.contains('productoId')) detalleStore.createIndex('productoId', 'productoId', { unique: false });
     };
 
     request.onsuccess = (event) => {

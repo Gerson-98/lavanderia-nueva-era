@@ -32,6 +32,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   const campoQuitarPinWrap = document.getElementById('campo-quitar-pin');
   const campoQuitarPin = document.getElementById('usuario-quitar-pin');
 
+  // ---------- Permisos: interruptores amigables ----------
+  function pintarPermisos(cont, permisos) {
+    cont.innerHTML = Auth.PERMISOS.map((p) => `
+      <label class="permiso">
+        <span class="permiso__ico" aria-hidden="true">${p.icono}</span>
+        <span class="permiso__txt"><strong>${p.texto}</strong><small>${p.ayuda}</small></span>
+        <input type="checkbox" class="interruptor" data-permiso="${p.clave}" ${permisos[p.clave] ? 'checked' : ''} />
+      </label>`).join('');
+  }
+  function leerPermisos(cont) {
+    const r = {};
+    cont.querySelectorAll('[data-permiso]').forEach((c) => { r[c.dataset.permiso] = c.checked; });
+    return r;
+  }
+  function resumenPermisos(u) {
+    const p = Auth.permisosDe(u);
+    const si = Auth.PERMISOS.filter((x) => p[x.clave]).map((x) => x.icono);
+    return si.length ? `Puede: ${si.join(' ')}` : 'Sin permisos';
+  }
+  const permisosUsuarioEl = document.getElementById('usuario-permisos');
+  const campoPermisosUsuarioWrap = document.getElementById('campo-usuario-permisos');
+  const permisosVendedorEl = document.getElementById('vendedor-permisos');
+  campoRol.addEventListener('change', () => {
+    campoPermisosUsuarioWrap.classList.toggle('oculto', Auth.esAdministrador({ rol: campoRol.value }));
+  });
+
   // Siempre debe quedar al menos un administrador activo: es quien crea los
   // códigos de venta y administra la app.
   async function esUltimoAdministradorActivo(idUsuario) {
@@ -149,13 +175,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (pierdeAdmin && (await esUltimoAdministradorActivo(idExistente))) {
           throw new Error('Debe quedar al menos un administrador activo. Crea otro administrador antes de cambiar o desactivar este.');
         }
-        const cambios = { nombre, usuario, rol, activo: campoActivo.checked };
+        const cambios = { nombre, usuario, rol, activo: campoActivo.checked, permisos: leerPermisos(permisosUsuarioEl) };
         if (cambiandoPassword) cambios.password = password;
         await Auth.actualizarUsuario(idExistente, cambios);
         if (pin) await Auth.establecerPin(idExistente, pin);
         else if (campoQuitarPin.checked) await Auth.quitarPin(idExistente);
       } else {
         const creado = await Auth.crearUsuario({ nombre, usuario, password, rol });
+        await Auth.actualizarUsuario(creado.id, { permisos: leerPermisos(permisosUsuarioEl) });
         if (pin) await Auth.establecerPin(creado.id, pin);
       }
 
@@ -188,6 +215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       campoActivo.checked = usuario.activo !== false;
       campoQuitarPin.checked = false;
       campoQuitarPinWrap.classList.toggle('oculto', !usuario.pinHash);
+      pintarPermisos(permisosUsuarioEl, Auth.permisosDe({ rol: 'cajero', permisos: usuario.permisos }));
 
       notaPassword.classList.remove('oculto');
       campoActivoWrap.classList.remove('oculto');
@@ -196,12 +224,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       campoId.value = '';
       campoRol.value = 'cajero';
       campoActivo.checked = true;
+      pintarPermisos(permisosUsuarioEl, { ...Auth.PERMISOS_BASE });
       campoQuitarPinWrap.classList.add('oculto');
 
       notaPassword.classList.add('oculto');
       campoActivoWrap.classList.add('oculto');
     }
 
+    campoRol.dispatchEvent(new Event('change'));
     fondoModal.classList.remove('oculto');
     campoNombre.focus();
   }
@@ -242,13 +272,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function etiquetaRol(rol) {
-    return Auth.esAdministrador({ rol }) ? 'Administrador' : 'Cajero';
+    return Auth.esAdministrador({ rol }) ? 'Administrador' : 'Vendedor con cuenta';
   }
 
   async function cargarUsuarios() {
     const todos = await Auth.listarUsuarios();
     todos.sort((a, b) => a.nombre.localeCompare(b.nombre));
     pintarVendedores(todos.filter((u) => u.rol === 'vendedor'));
+    // Aviso: la dueña sin código cuando ya hay vendedores con código.
+    const yo = todos.find((u) => u.id === sesion.id);
+    const hayCodigos = todos.some((u) => u.activo !== false && u.pinHash);
+    document.getElementById('aviso-mi-codigo').classList.toggle('oculto', !(yo && !yo.pinHash && hayCodigos));
+    document.getElementById('boton-mi-codigo').onclick = () => yo && abrirModal(yo);
     const usuarios = todos.filter((u) => u.rol !== 'vendedor');
 
     listaEl.innerHTML = '';
@@ -329,11 +364,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       campoVendedorActivo.checked = vendedor.activo !== false;
       campoVendedorActivoWrap.classList.remove('oculto');
       notaPinVendedor.textContent = 'Deja el código vacío para no cambiarlo. Cada vendedor debe tener uno distinto.';
+      pintarPermisos(permisosVendedorEl, Auth.permisosDe(vendedor));
     } else {
       tituloVendedor.textContent = 'Nuevo vendedor';
       campoVendedorId.value = '';
       campoVendedorActivoWrap.classList.add('oculto');
       notaPinVendedor.textContent = 'Cada vendedor debe tener un código distinto.';
+      pintarPermisos(permisosVendedorEl, { ...Auth.PERMISOS_BASE });
     }
     fondoVendedor.classList.remove('oculto');
     campoVendedorNombre.focus();
@@ -371,10 +408,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (pin) await Auth.validarPinDisponible(pin, idExistente);
 
       if (idExistente) {
-        await Auth.actualizarUsuario(idExistente, { nombre, activo: campoVendedorActivo.checked });
+        await Auth.actualizarUsuario(idExistente, { nombre, activo: campoVendedorActivo.checked, permisos: leerPermisos(permisosVendedorEl) });
         if (pin) await Auth.establecerPin(idExistente, pin);
       } else {
-        await Auth.crearVendedor({ nombre, pin });
+        await Auth.crearVendedor({ nombre, pin, permisos: leerPermisos(permisosVendedorEl) });
       }
 
       cerrarModalVendedor();
@@ -423,6 +460,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <p class="tarjeta-producto__nombre">${escaparHtml(vendedor.nombre)}</p>
           <div class="tarjeta-usuario__insignias">
             <span class="insignia-rol insignia-rol--empleado">Vendedor</span>
+            <span class="insignia-estado insignia-estado--activo">${resumenPermisos(vendedor)}</span>
             <span class="insignia-estado ${activo ? 'insignia-estado--activo' : 'insignia-estado--inactivo'}">${activo ? 'Activo' : 'Inactivo'}</span>
             <span class="insignia-estado ${vendedor.pinHash ? 'insignia-estado--activo' : 'insignia-estado--inactivo'}">${vendedor.pinHash ? '🔑 Con código' : 'Sin código'}</span>
           </div>

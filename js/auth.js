@@ -115,21 +115,62 @@ const Auth = {
     for (const u of usuarios) {
       if (u.activo === false || !u.pinHash) continue;
       if ((await hashPassword(pin, u.pinSalt)) === u.pinHash) {
-        return { id: u.id, nombre: u.nombre };
+        return { id: u.id, nombre: u.nombre, rol: u.rol, permisos: u.permisos };
       }
     }
     return null;
   },
 
+  // La administradora puede identificarse con su contraseña cuando no tiene
+  // código (así nunca queda bloqueada si los vendedores sí tienen código).
+  async verificarPasswordAdmin(password) {
+    if (!password) return null;
+    const usuarios = await DB.obtenerTodos(DB.STORES.USUARIOS);
+    for (const u of usuarios) {
+      if (u.activo === false || !u.passwordHash || !this.esAdministrador(u)) continue;
+      if (await verificarPassword(password, u.passwordSalt, u.passwordHash)) {
+        return { id: u.id, nombre: u.nombre, rol: u.rol, permisos: u.permisos };
+      }
+    }
+    return null;
+  },
+
+  // ---------- Permisos (lo que puede hacer cada persona) ----------
+  // La administración puede todo. A vendedores y cuentas de caja se les
+  // prenden o apagan estos permisos en Usuarios.
+  PERMISOS: [
+    { clave: 'vender', icono: '🛒', texto: 'Recibir ropa y vender', ayuda: 'Hacer pedidos nuevos en Vender' },
+    { clave: 'cobrar', icono: '💵', texto: 'Cobrar y entregar pedidos', ayuda: 'Cobrar lo que quedó por cobrar' },
+    { clave: 'caja', icono: '🗄️', texto: 'Abrir y cerrar caja', ayuda: 'También registrar gastos' },
+    { clave: 'clientes', icono: '👤', texto: 'Ver y editar clientes', ayuda: 'Pestaña Clientes' },
+    { clave: 'precios', icono: '🏷️', texto: 'Cambiar precios y prendas', ayuda: 'Productos y ✏️ Precios' },
+    { clave: 'reportes', icono: '📊', texto: 'Ver reportes y ganancias', ayuda: 'Pestaña Reportes' },
+  ],
+  PERMISOS_BASE: { vender: true, cobrar: true, caja: true, clientes: true, precios: false, reportes: false },
+
+  permisosDe(usuario) {
+    if (this.esAdministrador(usuario)) {
+      return Object.fromEntries(this.PERMISOS.map((p) => [p.clave, true]));
+    }
+    return { ...this.PERMISOS_BASE, ...((usuario && usuario.permisos) || {}) };
+  },
+
+  puede(usuario, permiso) {
+    if (!usuario) return false;
+    if (!permiso || this.esAdministrador(usuario)) return true;
+    return !!this.permisosDe(usuario)[permiso];
+  },
+
   // Vendedor: solo nombre y código. No tiene usuario ni contraseña, así que
   // no puede iniciar sesión; únicamente se identifica con su código al
   // vender o cuadrar caja.
-  async crearVendedor({ nombre, pin }) {
+  async crearVendedor({ nombre, pin, permisos }) {
     await this.validarPinDisponible(pin);
     const { salt, hash } = await crearHashConSalt(pin);
     const nuevo = {
       nombre,
       rol: 'vendedor',
+      permisos: permisos || { ...this.PERMISOS_BASE },
       activo: true,
       pinSalt: salt,
       pinHash: hash,
@@ -194,6 +235,7 @@ const Auth = {
       nombre: usuarioEncontrado.nombre,
       usuario: usuarioEncontrado.usuario,
       rol: usuarioEncontrado.rol,
+      permisos: usuarioEncontrado.permisos,
     };
 
     localStorage.setItem(SESSION_KEY, JSON.stringify(sesion));
@@ -238,7 +280,13 @@ const Auth = {
   // y Respaldo). El acceso directo por URL se bloquea aparte en cada página.
   aplicarPermisosNav(sesion) {
     if (this.esAdministrador(sesion)) return;
-    for (const id of ['nav-usuarios', 'nav-reportes', 'nav-respaldo']) {
+    const quitar = ['nav-usuarios', 'nav-respaldo'];
+    const p = this.permisosDe(sesion);
+    if (!p.reportes) quitar.push('nav-reportes');
+    if (!p.precios) quitar.push('nav-productos');
+    if (!p.clientes) quitar.push('nav-clientes');
+    if (!p.caja) quitar.push('nav-caja');
+    for (const id of quitar) {
       const enlace = document.getElementById(id);
       if (enlace) enlace.remove();
     }
@@ -246,6 +294,19 @@ const Auth = {
 
   // Igual que requerirSesion, pero además exige rol administrador.
   // rutaSinPermiso es a dónde mandar a un cajero que intente entrar.
+  // Exige sesión y el permiso dado (la administración siempre pasa).
+  PERMISO_PAGINA: { caja: 'caja', productos: 'precios', clientes: 'clientes', reportes: 'reportes' },
+
+  requerirPermiso(permiso, redirectA = 'index.html', rutaSinPermiso = 'venta.html') {
+    const sesion = this.requerirSesion(redirectA);
+    if (!sesion) return null;
+    if (!this.puede(sesion, permiso)) {
+      window.location.href = rutaSinPermiso;
+      return null;
+    }
+    return sesion;
+  },
+
   requerirAdmin(redirectA = 'index.html', rutaSinPermiso = 'inicio.html') {
     const sesion = this.requerirSesion(redirectA);
     if (!sesion) return null;

@@ -97,14 +97,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (err) {
       clientes = [];
     }
-    const listaClientesEl = document.getElementById('lista-clientes');
-    listaClientesEl.innerHTML = '';
-    clientes.forEach((c) => {
-      const o = document.createElement('option');
-      o.value = c.nombre;
-      if (c.telefono) o.label = c.telefono;
-      listaClientesEl.appendChild(o);
-    });
     ventaClienteSelectEl.innerHTML = '<option value="">— Sin cliente —</option>';
     clientes.forEach((c) => {
       const opt = document.createElement('option');
@@ -125,15 +117,84 @@ document.addEventListener('DOMContentLoaded', async () => {
   nombreRapidoEl.addEventListener('blur', () => {
     nombreRapidoEl.value = nombreRapidoEl.value.trim().replace(/\s+/g, ' ').replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
   });
-  nombreRapidoEl.addEventListener('input', () => {
-    const q = normalizarTexto(nombreRapidoEl.value.trim());
-    const coincidencias = q ? clientes.filter((c) => normalizarTexto(c.nombre || '') === q) : [];
-    // Si hay dos con el mismo nombre se elige el del teléfono escrito (o el primero).
-    const tel = telRapidoEl.value.replace(/\D/g, '');
-    const cliente = coincidencias.find((c) => tel && (c.telefono || '').replace(/\D/g, '') === tel) || coincidencias[0] || null;
-    ventaClienteSelectEl.value = cliente ? String(cliente.id) : '';
+  // Buscador: al escribir nombre o teléfono salen los clientes guardados;
+  // tocar uno trae su teléfono (y su dirección si es a domicilio). Si no
+  // aparece, queda como cliente nuevo y se guarda al confirmar.
+  const sugerenciasEl = document.getElementById('sugerencias-cliente');
+  const clienteEstadoEl = document.getElementById('cliente-estado');
+  const soloDigitos = (t) => String(t || '').replace(/\D/g, '');
+  function elegirCliente(c) {
+    nombreRapidoEl.value = c.nombre || '';
+    telRapidoEl.value = c.telefono || '';
+    ventaClienteSelectEl.value = String(c.id);
     ventaClienteSelectEl.dispatchEvent(new Event('change'));
-    if (cliente && cliente.telefono && !telRapidoEl.value.trim()) telRapidoEl.value = cliente.telefono;
+    if (c.direccion && !domicilioDireccionEl.value.trim()) domicilioDireccionEl.value = c.direccion;
+    cerrarSugerencias();
+    pintarEstadoCliente();
+  }
+  function cerrarSugerencias() {
+    sugerenciasEl.classList.add('oculto');
+    nombreRapidoEl.setAttribute('aria-expanded', 'false');
+  }
+  function pintarEstadoCliente() {
+    const t = nombreRapidoEl.value.trim();
+    const c = obtenerClienteSeleccionado();
+    clienteEstadoEl.classList.toggle('oculto', !t);
+    clienteEstadoEl.classList.toggle('cliente-estado--nuevo', !c);
+    clienteEstadoEl.textContent = c ? '✓ Cliente guardado' : '➕ Cliente nuevo: se guardará al confirmar';
+  }
+  function pintarSugerencias() {
+    const texto = nombreRapidoEl.value.trim();
+    const q = normalizarTexto(texto);
+    const dig = soloDigitos(texto);
+    sugerenciasEl.innerHTML = '';
+    if (!q) return cerrarSugerencias();
+    const hallados = clientes.filter((c) => normalizarTexto(c.nombre || '').includes(q) || (dig.length >= 3 && soloDigitos(c.telefono).includes(dig))).slice(0, 6);
+    hallados.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sugerencia-cliente';
+      b.setAttribute('role', 'option');
+      b.innerHTML = '<strong></strong><small></small>';
+      b.querySelector('strong').textContent = c.nombre;
+      b.querySelector('small').textContent = c.telefono || 'sin teléfono';
+      // mousedown: se elige antes de que el campo pierda el foco.
+      b.addEventListener('mousedown', (e) => { e.preventDefault(); elegirCliente(c); });
+      b.addEventListener('click', () => elegirCliente(c));
+      sugerenciasEl.appendChild(b);
+    });
+    const exacto = clientes.some((c) => normalizarTexto(c.nombre || '') === q);
+    if (!exacto && !/^\d+$/.test(texto.replace(/[\s-]/g, ''))) {
+      const n = document.createElement('button');
+      n.type = 'button';
+      n.className = 'sugerencia-cliente sugerencia-cliente--nuevo';
+      n.textContent = `➕ Agregar «${texto}» como cliente nuevo`;
+      const usarNuevo = () => { cerrarSugerencias(); pintarEstadoCliente(); telRapidoEl.focus(); };
+      n.addEventListener('mousedown', (e) => { e.preventDefault(); usarNuevo(); });
+      sugerenciasEl.appendChild(n);
+    }
+    const hay = sugerenciasEl.children.length > 0;
+    sugerenciasEl.classList.toggle('oculto', !hay);
+    nombreRapidoEl.setAttribute('aria-expanded', String(hay));
+  }
+  nombreRapidoEl.addEventListener('input', () => {
+    // Escribir otra cosa suelta al cliente elegido (si ya no coincide).
+    const c = obtenerClienteSeleccionado();
+    if (c && normalizarTexto(c.nombre || '') !== normalizarTexto(nombreRapidoEl.value.trim())) {
+      ventaClienteSelectEl.value = '';
+      ventaClienteSelectEl.dispatchEvent(new Event('change'));
+    }
+    pintarSugerencias();
+    pintarEstadoCliente();
+  });
+  nombreRapidoEl.addEventListener('focus', pintarSugerencias);
+  nombreRapidoEl.addEventListener('blur', () => setTimeout(cerrarSugerencias, 150));
+  nombreRapidoEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') cerrarSugerencias();
+    if (e.key === 'Enter') {
+      const primero = sugerenciasEl.querySelector('.sugerencia-cliente');
+      if (primero && !sugerenciasEl.classList.contains('oculto')) { e.preventDefault(); primero.dispatchEvent(new MouseEvent('mousedown', { cancelable: true })); }
+    }
   });
 
   // Entrega: ¿para cuándo? Chips (hoy, mañana, 2 días, 3 días) o "Otro día"
@@ -175,12 +236,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     return { ms: d.getTime(), conHora };
   }
+  const chipsHora = Array.from(document.querySelectorAll('.chip-hora'));
+  function marcarHora() { chipsHora.forEach((c) => c.classList.toggle('activo', c.dataset.hora === entregaHoraEl.value)); }
+  chipsHora.forEach((c) => c.addEventListener('click', () => {
+    entregaHoraEl.value = entregaHoraEl.value === c.dataset.hora ? '' : c.dataset.hora;
+    marcarHora();
+  }));
+  entregaHoraEl.addEventListener('input', marcarHora);
   function reiniciarEntrega() {
     diasEntrega = 1;
     document.querySelectorAll('.chip-dia').forEach((c) => c.classList.toggle('activo', c.dataset.dias === '1'));
     entregaOtroWrap.classList.add('oculto');
     entregaFechaEl.value = '';
     entregaHoraEl.value = '';
+    marcarHora();
   }
 
   function actualizarTelefonoClienteSeleccionado() {
@@ -272,6 +341,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // muestran los campos que de verdad varían venta a venta (envío, teléfono
   // alterno, nota de esa entrega en particular).
   function actualizarCamposDomicilioSegunCliente() {
+    // Nombre y teléfono salen siempre del campo "Cliente"; aquí solo dirección.
+    return;
     const cliente = obtenerClienteSeleccionado();
 
     if (cliente && esDomicilio) {
@@ -309,6 +380,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       chipsEntrega.forEach((c) => c.classList.toggle('activo', c === chip));
       domicilioCamposEl.classList.toggle('oculto', !esDomicilio);
       pedidosYaCamposEl.classList.toggle('oculto', !esPedidosYa);
+      document.getElementById('entrega-pregunta').textContent = esDomicilio ? '📅 ¿Cuándo se la llevamos?' : '📅 ¿Cuándo pasa por su ropa?';
+      const c = obtenerClienteSeleccionado();
+      if (esDomicilio && c && c.direccion && !domicilioDireccionEl.value.trim()) domicilioDireccionEl.value = c.direccion;
       actualizarCamposDomicilioSegunCliente();
       aplicarModoPedidosYa();
       renderizarCarrito();
@@ -406,6 +480,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!p.porDocena || pres === 'docena') return base;
     if (pres === 'media') return redondear(base / 2);
     return precioPieza(p, clave);
+  }
+  // Costo (para calcular la ganancia). Se guarda por la misma unidad que el
+  // precio; media docena = mitad y una pieza = la docena entre 12.
+  function costoServicio(p, clave, pres = 'docena') {
+    const lav = Number(p.costo) || 0;
+    const sec = Number(p.costoSecado) || 0;
+    const base = clave === 'lavado' ? lav : clave === 'secado' ? sec : lav + sec;
+    if (!p.porDocena || pres === 'docena') return base;
+    return redondear(base / (pres === 'media' ? 2 : 12));
   }
   function presentacionPorClave(clave) { return PRESENTACIONES.find((x) => x.clave === clave) || PRESENTACIONES[0]; }
   function servicioPorClave(clave) { return SERVICIOS.find((s) => s.clave === clave) || SERVICIOS[0]; }
@@ -575,6 +658,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         productoId: producto.id,
         nombre: nombreLinea,
         precio: precioLinea,
+        costo: costoServicio(producto, sv.clave, pr.clave),
         cantidad,
         extra,
         nota,
@@ -943,6 +1027,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       actualizarCamposDePagoElectronico();
       document.getElementById('aviso-pago-despues').classList.toggle('oculto', metodoPago !== 'pendiente');
+      document.getElementById('texto-confirmar').textContent = metodoPago === 'pendiente' ? '✅ Recibir pedido' : '✅ Cobrar y recibir pedido';
     });
   });
 
@@ -976,7 +1061,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function actualizarCamposDePagoElectronico() {
     const esTarjeta = metodoPago === 'tarjeta';
-    const esDeposito = metodoPago === 'deposito';
+    const esDeposito = metodoPago === 'deposito' || metodoPago === 'transferencia';
     campoBancoPagoEl.classList.toggle('oculto', !(esTarjeta || esDeposito));
     campoNumeroTransaccionEl.classList.toggle('oculto', !esTarjeta);
     campoCuentaClienteEl.classList.toggle('oculto', !esDeposito);
@@ -1005,11 +1090,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   function datosPagoParaGuardar() {
-    if (metodoPago !== 'tarjeta' && metodoPago !== 'deposito') return {};
+    if (metodoPago !== 'tarjeta' && metodoPago !== 'deposito' && metodoPago !== 'transferencia') return {};
     const bancoId = bancoSelectEl.value ? parseInt(bancoSelectEl.value, 10) : null;
     const banco = bancos.find((b) => b.id === bancoId);
     const datos = { bancoId, bancoNombre: banco ? banco.nombre : '' };
-    if (metodoPago === 'deposito') datos.numeroCuenta = cuentaClienteEl.value.trim();
+    if (metodoPago === 'deposito' || metodoPago === 'transferencia') datos.numeroCuenta = cuentaClienteEl.value.trim();
     if (metodoPago === 'tarjeta') datos.numeroTransaccion = numeroTransaccionEl.value.trim();
     return datos;
   }
@@ -1090,18 +1175,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    // Un solo campo de cliente (nombre + teléfono) para tienda y domicilio.
+    const nombreRapido = (nombreRapidoEl.value || '').trim();
+    domicilioNombreEl.value = nombreRapido;
+    domicilioTelefonoEl.value = (telRapidoEl.value || '').trim();
     const nombreCliente = domicilioNombreEl.value.trim();
     const telefonoCliente = domicilioTelefonoEl.value.trim();
     const direccionCliente = domicilioDireccionEl.value.trim();
-    // Con cliente elegido, el teléfono alterno y las referencias salen de su
-    // ficha en Clientes; sin cliente, de los campos manuales.
-    const telefonoAlterno = clienteSeleccionado
-      ? (clienteSeleccionado.telefonoAlterno || '')
-      : domicilioTelefonoAlternoEl.value.trim();
-    const notasEntrega = clienteSeleccionado
-      ? (clienteSeleccionado.notas || '')
-      : domicilioNotasEl.value.trim();
-    const nombreRapido = (document.getElementById('venta-nombre-rapido').value || '').trim();
+    const telefonoAlterno = clienteSeleccionado ? (clienteSeleccionado.telefonoAlterno || '') : '';
+    const notasEntrega = domicilioNotasEl.value.trim();
+    if (esDomicilio && !nombreCliente) {
+      mostrarError('Para llevarlo a domicilio escribe el nombre del cliente.');
+      nombreRapidoEl.focus();
+      return;
+    }
+    if (esDomicilio && !direccionCliente) {
+      mostrarError('Escribe la dirección de entrega.');
+      domicilioDireccionEl.focus();
+      return;
+    }
     const clienteId = ventaClienteSelectEl.value ? parseInt(ventaClienteSelectEl.value, 10) : null;
     const entrega = fechaEntregaElegida();
     if (!entrega) {
@@ -1114,7 +1206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const quien = esDomicilio ? nombreCliente : (clienteSeleccionado ? clienteSeleccionado.nombre : nombreRapido);
       if (!quien) {
         mostrarError('Para dejarlo por cobrar escribe el nombre del cliente (así sabes a quién cobrarle).');
-        (esDomicilio ? domicilioNombreEl : nombreRapidoEl).focus();
+        nombreRapidoEl.focus();
         return;
       }
     }
@@ -1125,7 +1217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Quién vende: con códigos de vendedor se pregunta; si no hay ninguno se usa
     // la persona con sesión iniciada (ver Pin.pedir).
-    const vendedor = await Pin.pedir('Confirmar venta');
+    const vendedor = await Pin.pedir('¿Quién recibe el pedido?', 'vender');
     if (!vendedor) {
       botonConfirmarEl.disabled = false;
       return;
@@ -1145,10 +1237,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       // Cliente con nombre y teléfono que aún no está guardado: se guarda solo,
       // para que la próxima vez se autocomplete y se le pueda avisar.
+      // Cliente escrito que no está guardado: se guarda ahí mismo. Si ya existe
+      // y le faltaba teléfono o dirección, se completa su ficha.
       let clienteIdFinal = clienteId;
-      if (!esDomicilio && !esPedidosYa && !clienteIdFinal && nombreRapido && telefonoRapido) {
-        clienteIdFinal = await DB.agregar(DB.STORES.CLIENTES, { nombre: nombreRapido, telefono: telefonoRapido, telefonoAlterno: '', direccion: '', notas: '', creadoEn: Date.now() });
+      if (!esPedidosYa && !clienteIdFinal && nombreRapido) {
+        clienteIdFinal = await DB.agregar(DB.STORES.CLIENTES, { nombre: nombreRapido, telefono: telefonoRapido, telefonoAlterno: '', direccion: esDomicilio ? direccionCliente : '', notas: '', creadoEn: Date.now() });
+      } else if (clienteSeleccionado && ((!clienteSeleccionado.telefono && telefonoRapido) || (esDomicilio && direccionCliente && direccionCliente !== clienteSeleccionado.direccion))) {
+        const ficha = { ...clienteSeleccionado };
+        if (!ficha.telefono && telefonoRapido) ficha.telefono = telefonoRapido;
+        if (esDomicilio && direccionCliente) ficha.direccion = direccionCliente;
+        await DB.actualizar(DB.STORES.CLIENTES, ficha);
       }
+      const pagado = metodoPago !== 'pendiente';
 
       const ventaId = await DB.agregar(DB.STORES.VENTAS, {
         numeroRecibo,
@@ -1158,11 +1258,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         entregaConHora,
         ...(metodoPago === 'pendiente' ? { porCobrar: 1 } : {}),
         usuarioId: vendedor.id,
+        recibidoPorId: vendedor.id,
+        recibidoPor: vendedor.nombre,
+        ...(pagado ? { cobradoPorId: vendedor.id, cobradoPor: vendedor.nombre, fechaPago: fecha } : {}),
+        historial: [{ estado: 'lavando', fecha, usuarioId: vendedor.id, nombre: vendedor.nombre }],
         metodoPago,
         total,
         cajaId: cajaActiva.id,
         ...datosPagoParaGuardar(),
-        estado: 'recibido',
+        estado: 'lavando',
         estadoFecha: fecha,
         esDomicilio,
         esPedidosYa,
@@ -1170,7 +1274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         costoEnvio,
         clienteId: clienteIdFinal,
         clienteNombre: esDomicilio ? nombreCliente : esPedidosYa ? nombrePedidosYa : (clienteSeleccionado ? clienteSeleccionado.nombre : nombreRapido),
-        clienteTelefono: esDomicilio ? telefonoCliente : telefonoRapido,
+        clienteTelefono: telefonoRapido,
         clienteDireccion: esDomicilio ? direccionCliente : '',
         telefonoAlterno: esDomicilio ? telefonoAlterno : '',
         notasEntrega: esDomicilio ? notasEntrega : '',
@@ -1183,6 +1287,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           productoId: linea.productoId,
           nombreProducto: linea.nombre,
           precioUnitario: linea.precio,
+          costoUnitario: linea.costo || 0,
           cantidad: linea.cantidad,
           extra,
           nota: linea.nota || '',
@@ -1226,9 +1331,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       nombreRapidoEl.value = '';
       telRapidoEl.value = '';
       ventaClienteSelectEl.value = '';
+      pintarEstadoCliente();
+      mostrarOtrosPagos(false);
       reiniciarEntrega();
       document.getElementById('aviso-pago-despues').classList.add('oculto');
-      if (clienteIdFinal && clienteIdFinal !== clienteId) await cargarClientes();
+      await cargarClientes();
       renderizarCarrito();
     } catch (err) {
       mostrarError('No se pudo registrar la venta. Intenta de nuevo.');
@@ -1238,8 +1345,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   const fondoCobroEl = document.getElementById('fondo-cobro');
+  // Otras formas de pago (tarjeta, transferencia, depósito) quedan a un toque.
+  const botonOtrosPagosEl = document.getElementById('boton-otros-pagos');
+  function mostrarOtrosPagos(si) {
+    document.querySelectorAll('.chip-pago--otro').forEach((b) => b.classList.toggle('oculto', !si));
+    botonOtrosPagosEl.classList.toggle('oculto', si);
+  }
+  botonOtrosPagosEl.addEventListener('click', () => mostrarOtrosPagos(true));
   document.getElementById('boton-cobrar').addEventListener('click', () => {
-    if (carrito.length) fondoCobroEl.classList.remove('oculto');
+    if (!carrito.length) return;
+    // La mayoría paga después: viene marcado así.
+    if (!metodoPago) document.querySelector('.chip-pago[data-metodo="pendiente"]').click();
+    fondoCobroEl.classList.remove('oculto');
   });
   document.getElementById('boton-cerrar-cobro').addEventListener('click', () => fondoCobroEl.classList.add('oculto'));
   document.getElementById('boton-vaciar-pedido').addEventListener('click', () => {
@@ -1255,18 +1372,4 @@ document.addEventListener('DOMContentLoaded', async () => {
   await cargarBancos();
   await cargarAjustes();
   renderizarCarrito();
-});
-
-// Con "A domicilio" se piden los datos completos en su propio bloque: se oculta
-// el nombre/teléfono rápido y se muestra el selector de cliente guardado.
-document.addEventListener('click', (e) => {
-  if (!e.target.closest || !e.target.closest('.chip-entrega')) return;
-  setTimeout(() => {
-    const dom = document.querySelector('.chip-entrega.activo');
-    const esDom = !!dom && dom.dataset.tipo === 'domicilio';
-    const rapido = document.getElementById('campo-nombre-rapido');
-    const guardado = document.getElementById('campo-cliente-select');
-    if (rapido) rapido.classList.toggle('oculto', esDom);
-    if (guardado) guardado.classList.toggle('oculto', !esDom);
-  }, 0);
 });

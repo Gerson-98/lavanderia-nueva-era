@@ -146,6 +146,14 @@ const PreciosRapidos = (() => {
         ${campo('', 'nuevoPiezaSecar', 'Secar pieza', '', 'auto')}
       </div>
       <p class="precios-form__nota oculto" data-solo-docena>Precios de arriba = una docena. La media docena se cobra a la mitad. Si dejas la pieza vacía se calcula sola.</p>
+      <details class="costo-detalle">
+        <summary>💰 Costo para calcular la ganancia <small>(opcional)</small></summary>
+        <p class="precios-form__nota">Lo que te cuesta a ti (jabón, luz, agua…) por la misma cantidad del precio.</p>
+        <div class="precio-fila__campos">
+          ${campo('', 'nuevoCostoLavar', 'Costo lavar', '', '0')}
+          ${campo('', 'nuevoCostoSecar', 'Costo secar', '', '0')}
+        </div>
+      </details>
       <div class="modal-acciones">
         <button type="button" class="boton boton-secundario" data-cancelar>Cancelar</button>
         <button type="submit" class="boton boton-primario">Guardar prenda</button>
@@ -176,6 +184,10 @@ const PreciosRapidos = (() => {
       if (!categoria) return mensaje('Escribe el nombre del grupo.', true);
       if (lavar === null || val('nuevoLavar') === '' || secar === null) return mensaje('Escribe los precios con números, por ejemplo 15.', true);
       const nueva = { nombre, categoria, precio: lavar, precioSecado: secar, activo: true, creadoEn: Date.now() };
+      const cl = num(val('nuevoCostoLavar'));
+      const cs = num(val('nuevoCostoSecar'));
+      if (val('nuevoCostoLavar') !== '' && cl !== null) nueva.costo = cl;
+      if (val('nuevoCostoSecar') !== '' && cs !== null) nueva.costoSecado = cs;
       if (estado.modo === 'docena') {
         nueva.porDocena = true;
         const pl = num(val('nuevoPiezaLavar'));

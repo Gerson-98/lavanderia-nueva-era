@@ -5,7 +5,7 @@
 document.addEventListener('DOMContentLoaded', async () => {
   // Reportes es solo para administrador: un cajero que escriba la dirección
   // a mano vuelve a Inicio.
-  const sesion = Auth.requerirAdmin('../index.html', 'inicio.html');
+  const sesion = Auth.requerirPermiso('reportes', '../index.html', 'inicio.html');
   if (!sesion) return;
 
   document.getElementById('nombre-usuario-activo').textContent = sesion.nombre;
@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     efectivo: 'Efectivo',
     tarjeta: 'Tarjeta',
     deposito: 'Depósito',
+    transferencia: 'Transferencia',
     pedidosya: 'Pedidos Ya',
     pendiente: 'Por cobrar',
   };
@@ -215,7 +216,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ventasHoy = filtrarPorRango(ventasActivas, inicioDeHoy(), finDeHoy());
     const porMetodo = { efectivo: 0, tarjeta: 0, deposito: 0, pedidosya: 0 };
     ventasHoy.forEach((v) => {
-      if (porMetodo[v.metodoPago] !== undefined) porMetodo[v.metodoPago] += v.total || 0;
+      const m = v.metodoPago === 'transferencia' ? 'deposito' : v.metodoPago;
+      if (porMetodo[m] !== undefined) porMetodo[m] += v.total || 0;
     });
     document.getElementById('resumen-efectivo-total').textContent = formatearPrecio(porMetodo.efectivo);
     document.getElementById('resumen-tarjeta-total').textContent = formatearPrecio(porMetodo.tarjeta);
@@ -322,7 +324,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const motivo = window.prompt('Motivo de la cancelación (opcional):', '') || '';
 
-    const responsable = await Pin.pedir('Cancelar venta');
+    const responsable = await Pin.pedir('Cancelar venta', 'reportes');
     if (!responsable) return;
 
     const ventaActualizada = {
@@ -352,7 +354,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let mapaClientes = new Map();
 
   function renderizarBloquePagos(ventas, metodo, icono, titulo) {
-    const pagos = ventas.filter((v) => v.metodoPago === metodo).sort((a, b) => b.fecha - a.fecha);
+    const pagos = ventas.filter((v) => v.metodoPago === metodo || (metodo === 'deposito' && v.metodoPago === 'transferencia')).sort((a, b) => b.fecha - a.fecha);
     const total = pagos.reduce((acc, v) => acc + (v.total || 0), 0);
     const cantidad = pagos.length;
 

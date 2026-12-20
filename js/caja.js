@@ -4,7 +4,7 @@
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const sesion = Auth.requerirSesion('../index.html');
+  const sesion = Auth.requerirPermiso('caja', '../index.html');
   if (!sesion) return;
 
   document.getElementById('nombre-usuario-activo').textContent = sesion.nombre;
@@ -100,7 +100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (botonAbrir.disabled) return;
     botonAbrir.disabled = true;
 
-    const responsable = await Pin.pedir('Abrir caja');
+    const responsable = await Pin.pedir('Abrir caja', 'caja');
     if (!responsable) {
       botonAbrir.disabled = false;
       return;
@@ -209,7 +209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (botonConfirmarCierre.disabled) return;
     botonConfirmarCierre.disabled = true;
 
-    const responsable = await Pin.pedir('Cerrar caja');
+    const responsable = await Pin.pedir('Cerrar caja', 'caja');
     if (!responsable) {
       botonConfirmarCierre.disabled = false;
       return;
@@ -274,7 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (botonRegistrar.disabled) return;
     botonRegistrar.disabled = true;
 
-    const responsable = await Pin.pedir(tipo === 'ingreso' ? 'Registrar ingreso' : 'Registrar gasto');
+    const responsable = await Pin.pedir(tipo === 'ingreso' ? 'Registrar ingreso' : 'Registrar gasto', 'caja');
     if (!responsable) {
       botonRegistrar.disabled = false;
       return;
@@ -359,7 +359,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ventasTurno.forEach((venta) => {
       if (venta.metodoPago === 'efectivo') totales.efectivo += venta.total;
       else if (venta.metodoPago === 'tarjeta') totales.tarjeta += venta.total;
-      else if (venta.metodoPago === 'deposito') totales.deposito += venta.total;
+      else if (venta.metodoPago === 'deposito' || venta.metodoPago === 'transferencia') totales.deposito += venta.total;
       else if (venta.metodoPago === 'pedidosya') totales.pedidosya += venta.total;
     });
 
@@ -412,7 +412,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         boton.addEventListener('click', async () => {
           const id = parseInt(boton.dataset.id, 10);
           if (!window.confirm('¿Eliminar este movimiento?')) return;
-          const responsable = await Pin.pedir('Eliminar movimiento');
+          const responsable = await Pin.pedir('Eliminar movimiento', 'caja');
           if (!responsable) return;
           try {
             await DB.eliminar(DB.STORES.GASTOS, id);
@@ -549,7 +549,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (venta.cancelada) fila.classList.add('fila-venta-cancelada');
 
       const tipoVenta = venta.esPedidosYa ? 'Pedidos Ya' : venta.esDomicilio ? 'Domicilio' : 'Local';
-      const nombresMetodo = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
+      const nombresMetodo = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', transferencia: 'Transferencia', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
       const metodo = nombresMetodo[venta.metodoPago] || '—';
       const etiquetaCancelada = venta.cancelada
         ? '<span class="etiqueta-venta-cancelada" title="Venta cancelada">Cancelada</span>'

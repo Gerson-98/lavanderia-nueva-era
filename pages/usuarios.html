@@ -56,6 +56,11 @@
         </button>
       </div>
 
+      <div id="aviso-mi-codigo" class="aviso-mi-codigo oculto">
+        <span>🔑 Hay vendedores con código: en cada venta y cobro se pide el código. Ponte uno tú también para atender más rápido (o usa tu contraseña en la ventana del código).</span>
+        <button type="button" class="boton boton-secundario boton-ancho-auto" id="boton-mi-codigo">Poner mi código</button>
+      </div>
+
       <div id="lista-usuarios" class="lista-tarjetas"></div>
 
       <div id="estado-vacio" class="estado-vacio oculto">
@@ -66,7 +71,7 @@
       <div class="app-main__header" style="margin-top:32px;">
         <div>
           <h2>🧾 Vendedores</h2>
-          <p class="subtitulo-seccion">Solo nombre y código de 4 números. No inician sesión: se identifican con su código al vender, abrir caja o registrar gastos.</p>
+          <p class="subtitulo-seccion">Nombre y código de 4 números. No inician sesión: ponen su código al recibir un pedido, cobrar o abrir caja, y así queda registrado quién hizo qué. Tú decides qué puede hacer cada uno.</p>
         </div>
         <button class="boton boton-primario boton-ancho-auto" id="boton-nuevo-vendedor">
           + Nuevo vendedor
@@ -104,6 +109,11 @@
           <p class="nota-password" id="nota-pin-vendedor" style="margin:6px 0 0;">
             Cada vendedor debe tener un código distinto.
           </p>
+        </div>
+
+        <div class="campo">
+          <span class="etiqueta-permisos">¿Qué puede hacer?</span>
+          <div class="permisos" id="vendedor-permisos"></div>
         </div>
 
         <div class="campo campo-checkbox oculto" id="campo-vendedor-activo">
@@ -145,8 +155,8 @@
         <div class="campo">
           <label for="usuario-rol">Rol</label>
           <select id="usuario-rol">
-            <option value="cajero">Cajero</option>
-            <option value="administrador">Administrador</option>
+            <option value="cajero">Vendedor con cuenta</option>
+            <option value="administrador">Administrador (puede todo)</option>
           </select>
         </div>
 
@@ -170,6 +180,11 @@
           <p class="nota-password" id="nota-pin" style="margin:6px 0 0;">
             Solo si esta persona también vende con su propia cuenta (ej. la administradora). Para el personal de ventas usa "Nuevo vendedor". El código debe ser distinto al de los demás.
           </p>
+        </div>
+
+        <div class="campo" id="campo-usuario-permisos">
+          <span class="etiqueta-permisos">¿Qué puede hacer?</span>
+          <div class="permisos" id="usuario-permisos"></div>
         </div>
 
         <div class="campo campo-checkbox oculto" id="campo-quitar-pin">

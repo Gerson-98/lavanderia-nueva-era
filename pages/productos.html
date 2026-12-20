@@ -96,6 +96,21 @@
           <p class="ayuda-campo">La media docena se cobra a la mitad del precio de la docena.</p>
         </div>
 
+        <details class="costo-detalle" id="detalle-costo">
+          <summary>💰 Costo para calcular la ganancia <small>(opcional)</small></summary>
+          <p class="ayuda-campo">Lo que te cuesta a ti (jabón, luz, agua…) por la misma cantidad del precio.</p>
+          <div class="campo-doble">
+            <div class="campo">
+              <label for="producto-costo-lavado">💧 Costo de lavado (Q)</label>
+              <input type="number" id="producto-costo-lavado" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+            </div>
+            <div class="campo">
+              <label for="producto-costo-secado">🌬️ Costo de secado (Q)</label>
+              <input type="number" id="producto-costo-secado" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
+            </div>
+          </div>
+        </details>
+
         <div class="campo">
           <label for="producto-categoria">Categoría (opcional)</label>
           <div class="fila-campo-mas-boton">
@@ -131,6 +146,7 @@
   <script src="../js/db.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/shell.js"></script>
+  <script src="../js/pin.js"></script>
   <script src="../js/iconos.js"></script>
   <script src="../js/precios-rapidos.js"></script>
   <script src="../js/productos.js"></script>

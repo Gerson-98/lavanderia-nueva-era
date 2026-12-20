@@ -68,7 +68,7 @@ const ImpresoraBLE = (() => {
     return 'Q ' + monto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const ETIQUETAS_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Deposito', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
+  const ETIQUETAS_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Deposito', transferencia: 'Transferencia', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
 
   // Texto a la izquierda y monto a la derecha en una sola línea.
   function linea2(izq, der) {
@@ -204,7 +204,7 @@ const ImpresoraBLE = (() => {
     separador();
     if (venta.fechaEntrega) {
       alinear(1);
-      fila('PASE A RECOGERLA:');
+      fila(venta.esDomicilio ? 'SE LA LLEVAMOS:' : 'PASE A RECOGERLA:');
       negrita(true);
       const f = new Date(venta.fechaEntrega);
       let t = f.toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });

@@ -31,7 +31,11 @@ const CobroPendiente = (() => {
         <h4 class="cobro-paso">¿Cómo paga?</h4>
         <div class="metodo-pago">
           <button type="button" class="chip-pago" data-cp-metodo="efectivo"><span aria-hidden="true">💵</span>Efectivo</button>
+          <button type="button" class="chip-pago chip-pago--otro oculto" data-cp-metodo="tarjeta"><span aria-hidden="true">💳</span>Tarjeta</button>
+          <button type="button" class="chip-pago chip-pago--otro oculto" data-cp-metodo="transferencia"><span aria-hidden="true">📲</span>Transferencia</button>
+          <button type="button" class="chip-pago chip-pago--otro oculto" data-cp-metodo="deposito"><span aria-hidden="true">🏦</span>Depósito</button>
         </div>
+        <button type="button" class="enlace-otros-pagos" data-cp-otros>Otra forma de pago ▾</button>
         <div class="campo campo--compacto oculto" data-cp-efectivo>
           <label for="cp-recibido">¿Con cuánto paga?</label>
           <div class="billetes-rapidos">
@@ -59,6 +63,7 @@ const CobroPendiente = (() => {
         $('#cp-recibido').value = String(Math.round(v * 100) / 100);
         return vuelto();
       }
+      if (e.target.closest('[data-cp-otros]')) return mostrarOtros(true);
       if (e.target.closest('[data-cp-confirmar]')) return confirmar();
       if (e.target.closest('[data-cp-sin]')) return cerrar('sin-cobrar');
     });
@@ -70,6 +75,11 @@ const CobroPendiente = (() => {
     fondo.querySelectorAll('[data-cp-metodo]').forEach((b) => b.classList.toggle('activo', b.dataset.cpMetodo === m));
     $('[data-cp-efectivo]').classList.toggle('oculto', m !== 'efectivo');
     error('');
+  }
+
+  function mostrarOtros(si) {
+    fondo.querySelectorAll('.chip-pago--otro').forEach((b) => b.classList.toggle('oculto', !si));
+    $('[data-cp-otros]').classList.toggle('oculto', si);
   }
 
   function vuelto() {
@@ -120,15 +130,17 @@ const CobroPendiente = (() => {
         error('Primero abre la caja (pestaña Caja) para poder cobrar.');
         return;
       }
+      // Quién cobra: código de vendedor (queda registrado en el pedido).
+      const quien = await Pin.pedir('Cobrar pedido', 'cobrar');
+      if (!quien) return;
       // Se vuelve a leer la venta: si otro cobro ya la pagó, no se cobra dos veces.
       const actual = await DB.obtenerPorId(DB.STORES.VENTAS, venta.id);
       if (!actual || actual.porCobrar !== 1) {
         error('Este pedido ya fue cobrado.');
         return;
       }
-      const sesion = (window.Auth && Auth.obtenerSesion && Auth.obtenerSesion()) || null;
       const ahora = Date.now();
-      const nueva = { ...actual, metodoPago: metodo, cajaId: caja.id, fechaPedido: actual.fechaPedido || actual.fecha, fecha: ahora, fechaPago: ahora, cobradoPor: sesion ? sesion.nombre : '' };
+      const nueva = { ...actual, metodoPago: metodo, cajaId: caja.id, fechaPedido: actual.fechaPedido || actual.fecha, fecha: ahora, fechaPago: ahora, cobradoPorId: quien.id, cobradoPor: quien.nombre };
       delete nueva.porCobrar;
       await DB.actualizar(DB.STORES.VENTAS, nueva);
       Object.assign(venta, nueva);
@@ -156,6 +168,7 @@ const CobroPendiente = (() => {
     $('.cp-total strong').textContent = dinero(v.total);
     $('[data-cp-sin]').classList.toggle('oculto', !permitirSinCobrar);
     error('');
+    mostrarOtros(false);
     elegirMetodo('efectivo'); // casi todos pagan en efectivo
     fondo.classList.remove('oculto');
     return new Promise((res) => { resolver = res; });

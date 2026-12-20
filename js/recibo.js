@@ -15,7 +15,7 @@ const Recibo = (() => {
   const NEGOCIO = 'Lavandería Nueva Era';
   const moneda = (n) => 'Q' + Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ETIQUETA_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito/transferencia', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
+  const ETIQUETA_PAGO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', deposito: 'Depósito', transferencia: 'Transferencia', pedidosya: 'Pedidos Ya', pendiente: 'Por cobrar' };
 
   /** "viernes, 18 de diciembre" (+ ", 2:00 p. m." si se acordó hora). */
   function textoEntrega(ms, conHora) {
@@ -50,15 +50,15 @@ const Recibo = (() => {
   function mensaje(d, tipo) {
     const nombre = d.clienteNombre ? ` ${d.clienteNombre}` : '';
     const entrega = d.fechaEntrega ? textoEntrega(d.fechaEntrega, d.entregaConHora) : '';
-    const pagar = d.porCobrar === 1 || d.metodoPago === 'pendiente' ? `\n💵 Total a pagar al recoger: *${moneda(d.total)}*` : '';
+    const pagar = d.porCobrar === 1 || d.metodoPago === 'pendiente' ? `\n💵 Total a pagar${d.esDomicilio ? ' al recibirla' : ' al recoger'}: *${moneda(d.total)}*` : '';
     if (tipo === 'listo') {
-      return `Hola${nombre} 👋\n¡Su ropa ya está lista! 🧺✨\n\n${resumenPrendas(d)}${pagar}\n\nPuede pasar a recogerla cuando guste. ¡Lo esperamos!\n\n*${NEGOCIO}*\n${contacto(d)}`.trim();
+      return `Hola${nombre} 👋\n¡Su ropa ya está lista! 🧺✨\n\n${resumenPrendas(d)}${pagar}\n\n${d.esDomicilio ? 'Pronto se la llevamos a su casa. 🛵' : 'Puede pasar a recogerla cuando guste. ¡Lo esperamos!'}\n\n*${NEGOCIO}*\n${contacto(d)}`.trim();
     }
     if (tipo === 'venta') {
       return `Hola${nombre} 👋\nGracias por su preferencia 💙\n\n*Recibo #${d.numeroRecibo}* — ${NEGOCIO}\n${resumenPrendas(d)}\n\n💰 Total pagado: *${moneda(d.total)}* (${ETIQUETA_PAGO[d.metodoPago] || ''})\n\n¡Vuelva pronto! 🧺\n${contacto(d)}`.trim();
     }
     // recoger: comprobante de recepción
-    return `Hola${nombre} 👋\nRecibimos su ropa en *${NEGOCIO}* 🧺\n\n*Pedido #${d.numeroRecibo}*\n${resumenPrendas(d)}\n${entrega ? `\n📅 Puede recogerla: *${entrega}*` : ''}${pagar}\n\nLe avisaremos cuando esté lista. ¡Gracias por confiar en nosotros! 💙\n\n${contacto(d)}`.trim();
+    return `Hola${nombre} 👋\nRecibimos su ropa en *${NEGOCIO}* 🧺\n\n*Pedido #${d.numeroRecibo}*\n${resumenPrendas(d)}\n${entrega ? `\n📅 ${d.esDomicilio ? 'Se la llevamos' : 'Puede recogerla'}: *${entrega}*` : ''}${pagar}\n\nLe avisaremos cuando esté lista. ¡Gracias por confiar en nosotros! 💙\n\n${contacto(d)}`.trim();
   }
 
   /** Datos de recibo a partir de una venta guardada (lee detalle y ajustes). */
@@ -99,7 +99,7 @@ const Recibo = (() => {
       <p class="recibo-meta">${recoger ? 'Recibido' : ''} ${fecha}</p>
       <p class="recibo-meta">${recoger ? 'Pedido' : 'Recibo'} #${d.numeroRecibo}${d.cajero ? ' · Atendió: ' + esc(d.cajero) : ''}</p>
       <hr class="recibo-separador" />
-      ${verEntrega(d, recoger) ? `<div class="recibo-recoger"><span>📅 ${recoger ? 'Pase a recogerla' : 'Pase a recoger su ropa'}</span><strong>${esc(textoEntrega(d.fechaEntrega, d.entregaConHora))}</strong></div>` : ''}
+      ${verEntrega(d, recoger) ? `<div class="recibo-recoger"><span>📅 ${d.esDomicilio ? 'Se la llevamos' : recoger ? 'Pase a recogerla' : 'Pase a recoger su ropa'}</span><strong>${esc(textoEntrega(d.fechaEntrega, d.entregaConHora))}</strong></div>` : ''}
       <div class="recibo-lineas">${filas}</div>
       ${envio}
       <hr class="recibo-separador" />
@@ -156,7 +156,7 @@ const Recibo = (() => {
     linea(); y += 12;
 
     if (entregaTxt.length) {
-      centro(recoger ? 'PASE A RECOGERLA' : 'PASE A RECOGER SU ROPA', 'bold 13px sans-serif'); y += 22;
+      centro(d.esDomicilio ? 'SE LA LLEVAMOS' : recoger ? 'PASE A RECOGERLA' : 'PASE A RECOGER SU ROPA', 'bold 13px sans-serif'); y += 22;
       entregaTxt.forEach((t) => { centro(t, 'bold 20px sans-serif'); y += 26; });
       y += 8; linea(); y += 12;
     }
