@@ -132,6 +132,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     cerrarSugerencias();
     pintarEstadoCliente();
   }
+  // Nombre escrito a mano que ya existe (sin tocar la sugerencia): es el mismo
+  // cliente, salvo que se haya puesto otro teléfono o haya varios iguales.
+  function clienteEscrito() {
+    const q = normalizarTexto(nombreRapidoEl.value.trim().replace(/\s+/g, ' '));
+    if (!q) return null;
+    const tel = soloDigitos(telRapidoEl.value);
+    const iguales = clientes.filter((c) => normalizarTexto((c.nombre || '').trim()) === q);
+    if (tel) return iguales.find((c) => soloDigitos(c.telefono) === tel) || (iguales.length === 1 && !soloDigitos(iguales[0].telefono) ? iguales[0] : null);
+    return iguales.length === 1 ? iguales[0] : null;
+  }
+  // Al salir del campo: enlaza al cliente que ya existe; y si lo escrito es un
+  // teléfono nuevo, lo pasa a su casilla (no se guarda un número como nombre).
+  nombreRapidoEl.addEventListener('blur', () => {
+    if (obtenerClienteSeleccionado()) return;
+    const dig = soloDigitos(nombreRapidoEl.value);
+    if (dig.length >= 7 && /^[\d\s()+-]+$/.test(nombreRapidoEl.value)) {
+      const c = clientes.find((x) => soloDigitos(x.telefono) === dig);
+      if (c) return elegirCliente(c);
+      if (!telRapidoEl.value.trim()) telRapidoEl.value = nombreRapidoEl.value.trim();
+      nombreRapidoEl.value = '';
+      return pintarEstadoCliente();
+    }
+    const c = clienteEscrito();
+    if (c) elegirCliente(c);
+  });
   function cerrarSugerencias() {
     sugerenciasEl.classList.add('oculto');
     nombreRapidoEl.setAttribute('aria-expanded', 'false');
@@ -885,6 +910,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           productoId: linea.productoId,
           nombre: linea.nombre,
           precio: linea.precio,
+          costo: linea.costo,
+          servicio: linea.servicio,
+          presentacion: linea.presentacion,
           cantidad: unidades,
           extra,
           nota,
@@ -921,7 +949,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function calcularTotal() {
     const envio = esDomicilio ? obtenerCostoEnvio() : 0;
-    return calcularSubtotalProductos() + envio;
+    return redondear(calcularSubtotalProductos() + envio);
   }
 
   function renderizarCarrito() {
@@ -990,6 +1018,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('boton-cobrar').disabled = carrito.length === 0;
     document.getElementById('boton-vaciar-pedido').disabled = carrito.length === 0;
     document.getElementById('boton-cobrar').textContent = carrito.length ? `Cobrar ${formatearMoneda(calcularTotal())}` : 'Cobrar';
+    // Solo billetes que alcanzan para el total (Q20 no sirve para pagar Q60).
+    const totalCobro = calcularTotal();
+    document.querySelectorAll('#fondo-cobro .chip-billete[data-monto]').forEach((c) => c.classList.toggle('oculto', c.dataset.monto !== 'exacto' && Number(c.dataset.monto) < totalCobro));
     if (metodoPago === 'efectivo') actualizarVuelto();
     ocultarError();
   }
@@ -1171,7 +1202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
 
-    const clienteSeleccionado = obtenerClienteSeleccionado();
+    const clienteSeleccionado = obtenerClienteSeleccionado() || clienteEscrito();
     const nombrePedidosYa = pedidosYaNombreEl.value.trim() || (clienteSeleccionado ? clienteSeleccionado.nombre : '');
     if (esPedidosYa && !nombrePedidosYa) {
       mostrarError('Para Pedidos Ya, escribe el nombre del cliente.');
@@ -1198,10 +1229,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       domicilioDireccionEl.focus();
       return;
     }
-    const clienteId = ventaClienteSelectEl.value ? parseInt(ventaClienteSelectEl.value, 10) : null;
+    const clienteId = clienteSeleccionado ? clienteSeleccionado.id : ventaClienteSelectEl.value ? parseInt(ventaClienteSelectEl.value, 10) : null;
     const entrega = fechaEntregaElegida();
     if (!entrega) {
       mostrarError('Elige la fecha en que el cliente pasará por su ropa.');
+      entregaFechaEl.focus();
+      return;
+    }
+    if (entrega.ms < new Date().setHours(0, 0, 0, 0)) {
+      mostrarError('Esa fecha de entrega ya pasó. Elige hoy u otro día.');
       entregaFechaEl.focus();
       return;
     }
@@ -1228,10 +1264,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try {
-      // Siguiente recibo = mayor número guardado + 1, leído del índice
-      // (tiempo constante aunque haya decenas de miles de ventas).
-      const ultimoRecibo = await DB.ultimaClaveDeIndice(DB.STORES.VENTAS, 'numeroRecibo');
-      const numeroRecibo = (ultimoRecibo || 0) + 1;
+      // La caja pudo cerrarse en otra pestaña mientras se armaba el pedido.
+      const cajaAhora = await DB.obtenerPorId(DB.STORES.CAJAS, cajaActiva.id);
+      if (!cajaAhora || cajaAhora.cerrada) {
+        mostrarError('La caja ya se cerró. Ábrela de nuevo en Caja para recibir pedidos.');
+        return;
+      }
 
       const costoEnvio = esDomicilio ? obtenerCostoEnvio() : 0;
       const total = calcularTotal();
@@ -1254,8 +1292,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       const pagado = metodoPago !== 'pendiente';
 
-      const ventaId = await DB.agregar(DB.STORES.VENTAS, {
-        numeroRecibo,
+      const venta = {
         fecha,
         fechaPedido: fecha,
         fechaEntrega,
@@ -1282,12 +1319,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         clienteDireccion: esDomicilio ? direccionCliente : '',
         telefonoAlterno: esDomicilio ? telefonoAlterno : '',
         notasEntrega: esDomicilio ? notasEntrega : '',
-      });
+      };
 
-      for (const linea of carrito) {
+      const lineas = carrito.map((linea) => {
         const extra = linea.extra || 0;
-        await DB.agregar(DB.STORES.DETALLE_VENTA, {
-          ventaId,
+        return {
           productoId: linea.productoId,
           nombreProducto: linea.nombre,
           precioUnitario: linea.precio,
@@ -1297,9 +1333,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           cantidad: linea.cantidad,
           extra,
           nota: linea.nota || '',
-          subtotal: (linea.precio + extra) * linea.cantidad,
-        });
-      }
+          subtotal: redondear((linea.precio + extra) * linea.cantidad),
+        };
+      });
+      const { ventaId, numeroRecibo } = await DB.registrarVenta(venta, lineas);
 
       Recibo.abrir({
         id: ventaId,
@@ -1362,13 +1399,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!carrito.length) return;
     // La mayoría paga después: viene marcado así.
     if (!metodoPago) document.querySelector('.chip-pago[data-metodo="pendiente"]').click();
-    // Solo billetes que alcanzan para el total (Q20 no sirve para pagar Q60).
-    const totalCobro = calcularTotal();
-    document.querySelectorAll('#fondo-cobro .chip-billete[data-monto]').forEach((c) => c.classList.toggle('oculto', c.dataset.monto !== 'exacto' && Number(c.dataset.monto) < totalCobro));
     fondoCobroEl.classList.remove('oculto');
   });
   document.getElementById('boton-cerrar-cobro').addEventListener('click', () => fondoCobroEl.classList.add('oculto'));
   document.getElementById('boton-vaciar-pedido').addEventListener('click', () => {
+    if (carrito.length > 1 && !window.confirm('¿Quitar todas las prendas de este pedido?')) return;
     carrito = [];
     renderizarCarrito();
   });

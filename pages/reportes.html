@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Lavandería Nueva Era" />
+  <link rel="icon" href="../icons/icon-192.png" />
   <link rel="apple-touch-icon" href="../icons/icon-192.png" />
 
   <link rel="stylesheet" href="../css/styles.css" />
@@ -145,31 +146,13 @@
   </div>
 
   <!-- Recibo (reimpresión) -->
-  <div class="fondo-modal oculto" id="fondo-recibo">
-    <div class="tarjeta-modal tarjeta-recibo">
-      <button type="button" class="boton-cerrar-modal-x" id="boton-cerrar-recibo-x">✕</button>
-      <div id="recibo-contenido" class="recibo-contenido"></div>
-
-      <canvas id="recibo-canvas" style="display:none;"></canvas>
-
-      <div class="modal-acciones">
-        <button type="button" class="boton boton-primario" id="boton-imprimir-directo">🖨️ Imprimir</button>
-        <button type="button" class="boton boton-secundario" id="boton-compartir-recibo">Compartir imagen</button>
-        <button type="button" class="boton boton-primario" id="boton-cerrar-recibo">Cerrar</button>
-      </div>
-
-      <a id="enlace-descarga-recibo" class="enlace-descarga oculto" download="recibo.png">
-        Descargar imagen del recibo
-      </a>
-    </div>
-  </div>
-
   <script src="../js/sha256.js"></script>
   <script src="../js/db.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/shell.js"></script>
   <script src="../js/pin.js"></script>
   <script src="../js/impresora-ble.js"></script>
+  <script src="../js/recibo.js"></script>
   <script src="../js/reportes.js"></script>
   <script src="../js/precios-rapidos.js"></script>
   <script src="../js/ganancia.js"></script>

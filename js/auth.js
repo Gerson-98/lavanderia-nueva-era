@@ -209,11 +209,16 @@ const Auth = {
   },
 
   async login(usuario, password) {
-    const usuarioEncontrado = await DB.obtenerUnoPorIndice(
+    let usuarioEncontrado = await DB.obtenerUnoPorIndice(
       DB.STORES.USUARIOS,
       'usuario',
       usuario
     );
+    // Cuentas viejas guardadas con mayúsculas ("Ana"): se aceptan igual.
+    if (!usuarioEncontrado) {
+      const buscado = String(usuario).toLowerCase();
+      usuarioEncontrado = (await DB.obtenerTodos(DB.STORES.USUARIOS)).find((u) => u.usuario && u.usuario.toLowerCase() === buscado);
+    }
 
     if (!usuarioEncontrado || !usuarioEncontrado.activo) {
       throw new Error('Usuario o contraseña incorrectos.');

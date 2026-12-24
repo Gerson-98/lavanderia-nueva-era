@@ -50,7 +50,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function filtrarPorBusqueda(clientes, texto) {
     const busqueda = normalizarTexto(texto.trim());
     if (!busqueda) return clientes;
-    return clientes.filter((c) => normalizarTexto(c.nombre).includes(busqueda));
+    const dig = busqueda.replace(/\D/g, '');
+    return clientes.filter((c) => normalizarTexto(c.nombre).includes(busqueda) || (dig.length >= 3 && String(c.telefono || '').replace(/\D/g, '').includes(dig)));
   }
 
   document.getElementById('boton-nuevo-cliente').addEventListener('click', () => {

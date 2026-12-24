@@ -121,7 +121,7 @@
   const SELECTOR_ACCION = [
     'button[type="submit"]', '.boton-primario', '.boton-cobrar', '.boton-confirmar',
     '.pedido__siguiente', '.pedido__atras', '.modal-acciones button', '.boton-eliminar',
-    '.boton-icono--eliminar', '#boton-nueva-venta',
+    '.boton-icono--eliminar', '#boton-nueva-venta', '.plista__wa',
   ].join(',');
   const ultimoToque = new WeakMap();
   const pasa = (el) => {
@@ -130,6 +130,32 @@
     ultimoToque.set(el, ahora);
     return true;
   };
+  // Además: un doble toque puede caer en OTRO botón, porque el primero abrió o
+  // cerró una ventana justo debajo del dedo (ej. tocar dos veces una prenda y
+  // que el segundo toque caiga en "Solo lavar"). Dos toques en el mismo lugar
+  // sobre cosas distintas en menos de 400 ms = el segundo se ignora.
+  const FANTASMA_MS = 400;
+  const firma = (el) => (el ? `${el.className}|${el.dataset.accion || el.dataset.tecla || el.id || ''}` : '');
+  let previo = { t: 0, x: 0, y: 0, firma: '' };
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted || !e.detail || !(e.clientX || e.clientY)) return; // teclado o código
+    // Casillas y etiquetas: el navegador manda dos clics seguidos por diseño.
+    if (e.target.closest('input, select, textarea, label')) return;
+    const el = e.target.closest('button, a, tr, .fondo-modal') || e.target;
+    const f = firma(el).replace(/ ?(activo|visible|carrito-linea--nueva|en-pedido)\b/g, '');
+    const ahora = Date.now();
+    const cerca = Math.hypot(e.clientX - previo.x, e.clientY - previo.y) < 24;
+    const dt = ahora - previo.t;
+    // Estos se vuelven a dibujar al tocarlos: el doble toque borraría dos cosas
+    // o abriría y cerraría la fila.
+    const borrar = el.matches && el.matches('.boton-icono--eliminar, .boton-eliminar, .plista__fila, .fila-clic');
+    if (cerca && ((dt < FANTASMA_MS && f !== previo.firma) || (borrar && dt < VENTANA_MS))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    previo = { t: ahora, x: e.clientX, y: e.clientY, firma: f };
+  }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('button');
     if (!b || !b.matches(SELECTOR_ACCION)) return;
@@ -144,6 +170,10 @@
       e.stopImmediatePropagation();
     }
   }, true);
+
+  // Los datos viven solo en este aparato: se pide al navegador que no los borre
+  // aunque falte espacio (Chrome lo concede a apps instaladas).
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   // El nombre del usuario se muestra como "chip" con sus iniciales.
   document.addEventListener('DOMContentLoaded', () => {

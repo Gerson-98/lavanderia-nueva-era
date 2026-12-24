@@ -101,8 +101,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.location.replace(DESTINO);
     } catch (err) {
       mostrarError(err.message || 'No se pudo continuar. Intenta de nuevo.');
-      $('acceso-password').value = '';
-      $('acceso-password2').value = '';
+      if (!modoSetup) $('acceso-password').value = ''; // al crear la cuenta no se borra lo escrito
       botonEl.disabled = false;
     }
   });

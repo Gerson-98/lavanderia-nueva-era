@@ -42,6 +42,10 @@ navegador de la tablet (IndexedDB). Sin servidor, sin frameworks, sin paso de bu
   también en bases ya existentes).
 - Las claves booleanas no se pueden indexar en IndexedDB (por eso `cerrada` se filtra en memoria).
 
+- Las ventas se guardan solo con `DB.registrarVenta` (venta + detalle + número de recibo en una sola transacción): si algo falla, no queda una venta a medias.
+- El doble toque se controla en un solo lugar, `js/shell.js`. Las acciones nuevas que guarden algo van en `SELECTOR_ACCION`.
+- En las pantallas, conectar los botones antes de esperar datos (`await`), para que respondan aunque haya miles de registros.
+
 ## Cómo agregar una sección
 
 1. Crea `pages/<nombre>.html` (copia una existente; deja `<nav ... data-activa="<nombre>">` vacío) y `js/<nombre>.js`.

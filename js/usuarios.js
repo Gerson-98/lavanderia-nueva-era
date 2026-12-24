@@ -92,7 +92,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     errorNegocio.classList.remove('visible');
     exitoNegocio.classList.add('oculto');
     try {
+      // Se conserva lo demás de Ajustes (diezmo, versión del catálogo).
+      const previos = (await DB.obtenerPorId(DB.STORES.AJUSTES, 1)) || {};
       await DB.actualizar(DB.STORES.AJUSTES, {
+        ...previos,
         id: 1,
         telefonoNegocio: campoTelefonoNegocio.value.trim(),
         direccionNegocio: campoDireccionNegocio.value.trim(),
@@ -127,7 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     errorUsuario.classList.remove('visible');
 
     const nombre = campoNombre.value.trim();
-    const usuario = campoLogin.value.trim();
+    const usuario = campoLogin.value.trim().toLowerCase(); // se entra siempre en minúsculas
     const rol = campoRol.value;
     const password = campoPassword.value;
     const passwordConfirmar = campoPasswordConfirmar.value;
@@ -143,6 +146,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const idExistente = campoId.value ? Number(campoId.value) : null;
+    if (!/^[a-z0-9._-]{3,}$/.test(usuario)) {
+      mostrarErrorUsuario('El usuario debe tener al menos 3 letras o números, sin espacios ni tildes.');
+      return;
+    }
 
     // En creación la contraseña es obligatoria; en edición es opcional (vacía = no cambiar).
     const cambiandoPassword = password.length > 0 || passwordConfirmar.length > 0;
@@ -169,6 +176,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const pin = campoPin.value.trim();
       if (pin) await Auth.validarPinDisponible(pin, idExistente);
+      if ((await Auth.listarUsuarios()).some((u) => u.id !== idExistente && u.usuario && u.usuario.toLowerCase() === usuario)) {
+        throw new Error('Ese nombre de usuario ya existe.');
+      }
 
       if (idExistente) {
         const pierdeAdmin = rol !== 'administrador' || !campoActivo.checked;
@@ -261,6 +271,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (usuarioAEliminar && usuarioAEliminar.activo !== false && activosRestantes === 0) {
       alert('No puedes eliminar el último usuario activo. Debe quedar al menos uno para poder acceder a la app.');
+      return;
+    }
+
+    if (await tieneHistorial(id)) {
+      alert(`"${nombre}" ya tiene ventas o movimientos registrados. Para no perder ese registro, desactívalo (Editar > quitar "Activo") en lugar de eliminarlo.`);
       return;
     }
 
@@ -423,18 +438,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  async function eliminarVendedor(vendedor) {
-    const [ventasDelUsuario, cajas, gastos] = await Promise.all([
-      DB.contarPorIndice(DB.STORES.VENTAS, 'usuarioId', vendedor.id),
+  // ¿Recibió o cobró pedidos, o movió la caja?
+  async function tieneHistorial(id) {
+    const [recibidas, cobradas, cajas, gastos] = await Promise.all([
+      DB.contarPorIndice(DB.STORES.VENTAS, 'usuarioId', id),
+      DB.contarPorIndice(DB.STORES.VENTAS, 'cobradoPorId', id),
       DB.obtenerTodos(DB.STORES.CAJAS),
       DB.obtenerTodos(DB.STORES.GASTOS),
     ]);
-    const tieneHistorial =
-      ventasDelUsuario > 0 ||
-      cajas.some((c) => c.usuarioId === vendedor.id || c.usuarioCierreId === vendedor.id) ||
-      gastos.some((g) => g.usuarioId === vendedor.id);
+    return recibidas + cobradas > 0 ||
+      cajas.some((c) => c.usuarioId === id || c.usuarioCierreId === id) ||
+      gastos.some((g) => g.usuarioId === id);
+  }
 
-    if (tieneHistorial) {
+  async function eliminarVendedor(vendedor) {
+    if (await tieneHistorial(vendedor.id)) {
       alert(`"${vendedor.nombre}" ya tiene ventas o movimientos registrados. Para que sus reportes no se pierdan, desactívalo (Editar > quitar "Vendedor activo") en lugar de eliminarlo.`);
       return;
     }

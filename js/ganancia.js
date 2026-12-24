@@ -122,6 +122,7 @@
   });
 
   window.addEventListener('productos-cambiaron', () => pintar());
+  window.addEventListener('ventas-cambiaron', () => pintar());
 
   (async () => {
     try {

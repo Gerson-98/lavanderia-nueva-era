@@ -224,6 +224,7 @@ const Pin = (() => {
       document.addEventListener('keydown', alTeclear);
 
       pintar();
+      if (document.activeElement) document.activeElement.blur();
       document.body.appendChild(fondo);
     });
   }

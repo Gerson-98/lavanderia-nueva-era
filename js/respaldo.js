@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const campoArchivo = document.getElementById('archivo-respaldo');
   const botonImportar = document.getElementById('boton-importar');
 
-  await cargarResumen();
+  cargarResumen(); // sin esperar: los botones sirven desde el primer momento
 
   campoArchivo.addEventListener('change', () => {
     botonImportar.disabled = !campoArchivo.files || campoArchivo.files.length === 0;
@@ -112,7 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   async function cargarResumen() {
     try {
-      const conteos = await Promise.all(ORDEN_STORES.map((store) => DB.obtenerTodos(store)));
+      const conteos = await Promise.all(ORDEN_STORES.map((store) => DB.contar(store)));
       const etiquetas = {
         usuarios: 'usuarios',
         productos: 'productos',
@@ -124,7 +124,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         cajas: 'cajas',
         gastos: 'gastos',
       };
-      const partes = ORDEN_STORES.map((store, i) => `${conteos[i].length} ${etiquetas[store]}`);
+      const partes = ORDEN_STORES.map((store, i) => `${conteos[i]} ${etiquetas[store]}`);
       resumenRespaldo.textContent = partes.join(', ') + '.';
     } catch (err) {
       console.error(err);
@@ -195,7 +195,8 @@ async function exportarRespaldo() {
   enlace.click();
   document.body.removeChild(enlace);
 
-  URL.revokeObjectURL(url);
+  // Se libera después: con un archivo grande, soltarlo ya mismo cancela la descarga.
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
 
   localStorage.setItem('lavanderia_ultimo_respaldo', String(Date.now()));
 }

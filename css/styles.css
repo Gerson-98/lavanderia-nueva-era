@@ -3399,3 +3399,40 @@ body.esperando-codigo .app-main { visibility: hidden; }
 .recibo-numero strong { display: block; font-size: 34px; line-height: 1.05; font-weight: 900; }
 .recibo-sello { margin: 8px auto 6px; padding: 4px 18px; width: fit-content; border: 3px solid #15803d; border-radius: 10px; color: #15803d; font-size: 22px; font-weight: 900; letter-spacing: .12em; transform: rotate(-4deg); }
 .recibo-pendiente { margin: 4px 0 0; text-align: center; font-weight: 900; color: #92400e; }
+
+/* =====================================================================
+   v17 — cobro en teléfono y ventanas largas
+   ===================================================================== */
+/* La ✕ queda siempre a la vista aunque se baje dentro de la ventana. */
+.tarjeta-cobro > .boton-cerrar-modal-x,
+.precios-hoja > .boton-cerrar-modal-x { position: sticky; top: 0; right: auto; margin: 0 0 -44px auto; z-index: 4; box-shadow: 0 0 0 4px #fff; }
+@media (max-width: 480px) {
+  /* Días de entrega en 3 columnas: "Mañana" ya no se corta. */
+  .entrega-dias { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* El botón de confirmar pegado al borde: no asoma contenido por debajo. */
+.tarjeta-cobro .boton-confirmar { bottom: 0; box-shadow: 0 -10px 14px -6px #fff, 0 -14px 0 0 #fff, 0 30px 0 0 #fff; }
+@media (max-width: 480px) {
+  .carrito-acciones .boton { min-width: 0; padding-left: 12px; padding-right: 12px; }
+}
+/* Pedido abierto en teléfono: las prendas de atrás no se le enciman, y el
+   total (ya está en la cabecera y en el botón) no se repite. */
+@media (max-width: 900px) {
+  .venta-productos { min-height: 0; overflow: hidden; }
+  .venta-carrito { position: relative; z-index: 3; }
+}
+@media (max-width: 480px) {
+  .venta-carrito__pie .carrito-total { display: none; }
+}
+/* Cobro: el título con el total queda fijo arriba al bajar; así la ✕ no tapa nada. */
+.cobro-encabezado { position: sticky; top: 0; z-index: 3; background: var(--color-superficie); padding-bottom: 8px; margin-bottom: 8px; box-shadow: 0 -30px 0 0 var(--color-superficie), 0 8px 8px -8px rgba(15, 42, 67, .25); }
+.tarjeta-cobro > .boton-cerrar-modal-x { box-shadow: none; }
+@media (max-width: 480px) {
+  .cobro-encabezado { flex-wrap: nowrap; gap: 8px; min-height: 48px; }
+  .cobro-encabezado h3 { font-size: 18px; }
+  .cobro-total span { display: none; }
+  .cobro-total strong { font-size: 22px; white-space: nowrap; }
+}
+@media (max-width: 480px) and (max-height: 700px) {
+  .venta-carrito__cuerpo { max-height: 34vh; }
+}

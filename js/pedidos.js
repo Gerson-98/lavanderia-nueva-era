@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     toastEl.textContent = t;
     toastEl.classList.add('visible');
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => toastEl.classList.remove('visible'), 2200);
+    toast.t = setTimeout(() => toastEl.classList.remove('visible'), Math.max(2200, t.length * 60));
   }
 
   async function cargarEnProceso() {
@@ -146,7 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Un número de recibo se busca en toda la historia, no solo en lo cargado.
       if (/^\d+$/.test(q) && !lista.some((v) => String(v.numeroRecibo) === q)) {
         const v = await DB.obtenerUnoPorIndice(DB.STORES.VENTAS, 'numeroRecibo', Number(q));
-        if (v) lista.unshift(v);
+        if (v && !v.cancelada) lista.unshift(v);
       }
     }
     // En proceso: primero lo que se entrega antes. Entregados: lo más reciente primero.
@@ -247,7 +247,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       <p class="plista__registro">${registro}</p>
       <div class="plista__acciones">
         <div class="plista__acciones-izq">
-          <button type="button" class="boton boton-secundario plista__wa">💬 Avisar que ya puede venir</button>
+          ${est === 'entregado' ? '' : `<button type="button" class="boton boton-secundario plista__wa">💬 ${v.esDomicilio ? 'Avisar que ya está lista' : 'Avisar que ya puede venir'}</button>`}
           ${tel ? `<a class="boton boton-secundario plista__icono" href="tel:+${Recibo.telefonoLimpio(tel)}" aria-label="Llamar" title="Llamar">📞</a>` : ''}
           <button type="button" class="boton boton-secundario plista__icono plista__comp" title="Ver o imprimir comprobante" aria-label="Comprobante">🧾</button>
           ${est === 'listo' ? `<button type="button" class="boton boton-secundario plista__icono plista__atras" title="Volver a En proceso" aria-label="Volver a En proceso">↩</button>` : ''}
@@ -255,20 +255,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="plista__acciones-der"></div>
       </div>`;
     const der = d.querySelector('.plista__acciones-der');
-    if (info.accion) {
+    // Entregado pero sin pagar ("entregar sin cobrar"): aquí se cobra después.
+    const soloCobrar = !info.accion && v.porCobrar === 1;
+    if (info.accion || soloCobrar) {
       const sig = document.createElement('button');
       sig.type = 'button';
       sig.className = 'boton boton-primario pedido__siguiente';
-      sig.textContent = v.porCobrar === 1 ? '💵 Cobrar y entregar' : `${info.accion} →`;
-      sig.addEventListener('click', () => (v.porCobrar === 1 ? cobrar(v, nom, true) : cambiar(v, 'entregado')));
+      sig.textContent = soloCobrar ? '💵 Cobrar' : v.porCobrar === 1 ? '💵 Cobrar y entregar' : `${info.accion} →`;
+      sig.addEventListener('click', () => (v.porCobrar === 1 ? cobrar(v, nom, !soloCobrar) : cambiar(v, 'entregado')));
       der.appendChild(sig);
     }
-    d.querySelector('.plista__wa').addEventListener('click', () => {
+    const wa = d.querySelector('.plista__wa');
+    if (wa) wa.addEventListener('click', () => {
       // Avisar = el pedido ya está listo para recoger: se marca solo.
-      const marcarListo = () => { if (est !== 'listo') cambiar(v, 'listo'); };
+      const marcarListo = (aviso) => { if (est !== 'listo') cambiar(v, 'listo', aviso); else if (aviso) toast(aviso); };
       if (!Recibo.telefonoLimpio(tel)) {
-        toast('📵 Este cliente no tiene número de teléfono (quedó marcado como Listo)');
-        marcarListo();
+        marcarListo('📵 Este cliente no tiene número de teléfono. El pedido quedó en Listo.');
         return;
       }
       window.open(Recibo.enlaceWhatsApp(tel, Recibo.mensaje(datosDe(v), 'listo')), '_blank', 'noopener');
@@ -329,7 +331,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function cambiar(v, nuevo) {
+  async function cambiar(v, nuevo, aviso) {
     if (enProceso.has(v.id)) return;
     enProceso.add(v.id);
     try {
@@ -345,7 +347,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await DB.actualizar(DB.STORES.VENTAS, v);
       }
       const e = ESTADOS[indiceEstado(nuevo)];
-      toast(`${e.emoji} Pedido #${v.numeroRecibo}: ${e.nombre}`);
+      toast(aviso || `${e.emoji} Pedido #${v.numeroRecibo}: ${e.nombre}`);
       if (!ventas.includes(v)) ventas.push(v);
       await pintar();
     } finally {

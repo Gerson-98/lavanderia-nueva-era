@@ -135,8 +135,8 @@ const CobroPendiente = (() => {
       if (!quien) return;
       // Se vuelve a leer la venta: si otro cobro ya la pagó, no se cobra dos veces.
       const actual = await DB.obtenerPorId(DB.STORES.VENTAS, venta.id);
-      if (!actual || actual.porCobrar !== 1) {
-        error('Este pedido ya fue cobrado.');
+      if (!actual || actual.cancelada || actual.porCobrar !== 1) {
+        error(actual && actual.cancelada ? 'Este pedido fue cancelado.' : 'Este pedido ya fue cobrado.');
         return;
       }
       const ahora = Date.now();

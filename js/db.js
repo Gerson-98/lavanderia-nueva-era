@@ -139,7 +139,11 @@ function abrirDB() {
     };
 
     request.onsuccess = (event) => {
-      resolve(event.target.result);
+      const conexion = event.target.result;
+      // Si otra pestaña abre una versión nueva de la base, esta suelta la suya.
+      conexion.onversionchange = () => { conexion.close(); dbPromise = null; };
+      conexion.onclose = () => { dbPromise = null; };
+      resolve(conexion);
     };
 
     request.onerror = (event) => {
@@ -174,6 +178,27 @@ const DB = {
         req.onerror = () => reject(req.error);
       });
     });
+  },
+
+  // Venta y sus prendas en UNA transacción: se guarda todo o nada (si la tablet
+  // se apaga a medias no queda un pedido vacío). El número de recibo se toma
+  // dentro de la misma transacción, así nunca se repite.
+  registrarVenta(venta, lineas) {
+    return abrirDB().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction([STORES.VENTAS, STORES.DETALLE_VENTA], 'readwrite');
+      const ventas = tx.objectStore(STORES.VENTAS);
+      const detalle = tx.objectStore(STORES.DETALLE_VENTA);
+      let resultado = null;
+      tx.oncomplete = () => resolve(resultado);
+      tx.onabort = () => reject(tx.error || new Error('No se pudo guardar la venta.'));
+      ventas.index('numeroRecibo').openKeyCursor(null, 'prev').onsuccess = (e) => {
+        const numeroRecibo = ((e.target.result && e.target.result.key) || 0) + 1;
+        ventas.add({ ...venta, numeroRecibo }).onsuccess = (ev) => {
+          resultado = { ventaId: ev.target.result, numeroRecibo };
+          lineas.forEach((l) => detalle.add({ ...l, ventaId: resultado.ventaId }));
+        };
+      };
+    }));
   },
 
   actualizar(storeName, objeto) {

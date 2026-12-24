@@ -5,14 +5,14 @@
 // Panel "qué hay pendiente": solo lee por índices (rápido aunque haya años de datos).
 async function cargarPendientes() {
   const V = DB.STORES.VENTAS;
-  const [rec, lav, sec, lis, porCobrar] = await Promise.all(
+  const [rec, lav, sec, lis, porCobrar] = (await Promise.all(
     ['recibido', 'lavando', 'secando', 'listo'].map((e) => DB.obtenerPorIndice(V, 'estado', e)).concat([DB.obtenerPorIndice(V, 'porCobrar', 1)])
-  );
+  )).map((lista) => lista.filter((v) => !v.cancelada));
   const enProceso = [...rec, ...lav, ...sec, ...lis];
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const atrasados = enProceso.filter((v) => v.fechaEntrega && v.fechaEntrega < hoy.getTime()).length;
   const suma = porCobrar.reduce((a, v) => a + (v.total || 0), 0);
-  const dinero = (n) => 'Q ' + Number(n).toLocaleString('es-GT', { maximumFractionDigits: 2 });
+  const dinero = (n) => 'Q ' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
   if (!enProceso.length && !porCobrar.length) return; // sin pendientes: el panel no estorba
   document.getElementById('ip-proceso').textContent = String(enProceso.length);
   document.getElementById('ip-listos').textContent = String(lis.length);

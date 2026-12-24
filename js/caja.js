@@ -440,6 +440,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const detalle = await DB.obtenerPorIndice(DB.STORES.DETALLE_VENTA, 'ventaId', venta.id);
     return {
+      ...venta,
+      tipoRecibo: venta.porCobrar === 1 ? 'recoger' : 'venta',
       numeroRecibo: venta.numeroRecibo,
       fecha: venta.fecha,
       cajero: nombreCajero,
