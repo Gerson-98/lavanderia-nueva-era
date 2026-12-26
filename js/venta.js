@@ -493,7 +493,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   ];
   const presentacionTarjeta = new Map(); // productoId -> clave elegida en la tarjeta
   function presentacionDe(p) { return p.porDocena ? presentacionTarjeta.get(p.id) || 'docena' : 'docena'; }
-  function redondear(n) { return Math.round(n * 100) / 100; }
+  // toFixed(6) quita el ruido decimal: 1.025 * 100 da 102.49999… y se perdía un centavo.
+  function redondear(n) { return Math.round(Number((n * 100).toFixed(6))) / 100; }
   function precioPieza(p, servicio) {
     const lav = p.precioPieza == null || p.precioPieza === '' ? redondear(precioLavado(p) / 6) : Number(p.precioPieza) || 0;
     if (servicio === 'lavado') return lav;

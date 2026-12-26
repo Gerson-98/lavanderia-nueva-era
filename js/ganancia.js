@@ -47,7 +47,7 @@
     const pres = l.presentacion || (/\(media docena\)/i.test(nombre) ? 'media' : /\(por pieza\)/i.test(nombre) ? 'pieza' : 'docena');
     const base = servicio === 'lavado' ? lav : servicio === 'secado' ? sec : lav + sec;
     if (!p.porDocena || pres === 'docena') return base;
-    return Math.round((base / (pres === 'media' ? 2 : 12)) * 100) / 100;
+    return Math.round(Number(((base / (pres === 'media' ? 2 : 12)) * 100).toFixed(6))) / 100; // igual que redondear() en venta.js
   }
 
   async function calcular(r) {
