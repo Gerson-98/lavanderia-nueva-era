@@ -187,11 +187,8 @@
   });
 
   // Permisos al día: si la administración le cambió los permisos a esta
-  // cuenta, se toman de la base (la sesión guardada puede ser vieja). Y las
-  // secciones delicadas piden código cuando hay vendedores con código, porque
-  // en una tablet compartida la sesión abierta suele ser la de la dueña.
+  // cuenta, se toman de la base (la sesión guardada puede ser vieja).
   const PAGINA = (location.pathname.match(/\/(\w+)\.html$/) || [])[1] || '';
-  const SECCION_CON_CODIGO = { productos: ['precios', 'Entrar a Productos'], reportes: ['admin', 'Entrar a Reportes'] };
   async function protegerPagina(sesion) {
     try {
       const u = await DB.obtenerPorId(DB.STORES.USUARIOS, sesion.id);
@@ -209,15 +206,6 @@
       if (permiso && !Auth.puede(sesion, permiso)) {
         window.location.href = 'venta.html';
         return;
-      }
-      const sec = SECCION_CON_CODIGO[PAGINA];
-      if (sec && typeof Pin !== 'undefined') {
-        // Mientras se pide el código, el contenido no se ve (cifras de ganancia, precios).
-        document.body.classList.add('esperando-codigo');
-        const quien = await Pin.exigir(sec[0], sec[1]);
-        if (!quien) { window.location.href = 'venta.html'; return; }
-        document.body.classList.remove('esperando-codigo');
-        window.dispatchEvent(new CustomEvent('codigo-ok', { detail: quien }));
       }
     } catch (err) { /* sin base todavía: la página sigue como estaba */ }
   }

@@ -33,8 +33,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const campoQuitarPin = document.getElementById('usuario-quitar-pin');
 
   // ---------- Permisos: interruptores amigables ----------
+  // Un vendedor (solo código, sin cuenta) únicamente se identifica al vender y
+  // cobrar; los demás permisos son de quienes inician sesión.
+  const permisosPara = (soloCodigo) => Auth.PERMISOS.filter((p) => !soloCodigo || p.clave === 'vender' || p.clave === 'cobrar');
   function pintarPermisos(cont, permisos) {
-    cont.innerHTML = Auth.PERMISOS.map((p) => `
+    cont.innerHTML = permisosPara(cont === permisosVendedorEl).map((p) => `
       <label class="permiso">
         <span class="permiso__ico" aria-hidden="true">${p.icono}</span>
         <span class="permiso__txt"><strong>${p.texto}</strong><small>${p.ayuda}</small></span>
@@ -48,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   function resumenPermisos(u) {
     const p = Auth.permisosDe(u);
-    const si = Auth.PERMISOS.filter((x) => p[x.clave]).map((x) => x.icono);
+    const si = permisosPara(u.rol === 'vendedor').filter((x) => p[x.clave]).map((x) => x.icono);
     return si.length ? `Puede: ${si.join(' ')}` : 'Sin permisos';
   }
   const permisosUsuarioEl = document.getElementById('usuario-permisos');

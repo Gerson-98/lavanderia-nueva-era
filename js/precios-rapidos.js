@@ -15,7 +15,6 @@ const PreciosRapidos = (() => {
   let formEl = null;
   let productos = [];
   let desdeNuevo = false; // el formulario se abrió directo (sin lista de precios)
-  let modoCostos = false; // lista de costos (solo administración)
   let toastTimer = null;
 
   const esc = (t) => { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
@@ -76,28 +75,11 @@ const PreciosRapidos = (() => {
       <span class="precio-campo__caja">Q<input type="text" inputmode="decimal" autocomplete="off" data-id="${id}" data-clave="${clave}" value="${vacio(valor) ? '' : esc(valor)}" placeholder="${placeholder}" aria-label="${etiqueta}" /></span>
     </label>`;
 
-  const sinCosto = (p) => vacio(p.costo) && vacio(p.costoSecado);
-
   function pintar() {
     const ayuda = fondo.querySelector('.precios-hoja__ayuda');
-    if (modoCostos) {
-      const faltan = productos.filter(sinCosto).length;
-      ayuda.innerHTML = `Lo que <b>a ti</b> te cuesta lavar y secar cada prenda (jabón, luz, agua, gas…). Se usa para calcular la ganancia. <b>Se guarda solo.</b>${faltan ? `<span class="costos-faltan">Faltan ${faltan} ${faltan === 1 ? 'prenda' : 'prendas'} sin costo</span>` : '<span class="costos-faltan costos-faltan--ok">✓ Todas las prendas tienen costo</span>'}`;
-    } else {
-      ayuda.innerHTML = 'Toca un precio, escribe el nuevo y listo: <b>se guarda solo</b>.';
-    }
+    ayuda.innerHTML = 'Toca un precio, escribe el nuevo y listo: <b>se guarda solo</b>.';
     listaEl.innerHTML = categorias().map((cat) => {
       const filas = productos.filter((p) => (p.categoria || 'Otros').trim() === cat).sort((a, b) => a.id - b.id).map((p) => {
-        if (modoCostos) {
-          return `
-        <div class="precio-fila${sinCosto(p) ? ' precio-fila--sin-costo' : ''}" data-fila="${p.id}">
-          <div class="precio-fila__nombre">${esc(p.nombre)}<small>Cobras ${p.porDocena ? 'la docena ' : ''}Q${esc(p.precio)} lavar · Q${esc(vacio(p.precioSecado) ? p.precio : p.precioSecado)} secar</small></div>
-          <div class="precio-fila__campos">
-            ${campo(p.id, 'costo', p.porDocena ? 'Te cuesta lavar docena' : 'Te cuesta lavar', p.costo, '0')}
-            ${campo(p.id, 'costoSecado', p.porDocena ? 'Te cuesta secar docena' : 'Te cuesta secar', p.costoSecado, '0')}
-          </div>
-        </div>`;
-        }
         const sec = vacio(p.precioSecado) ? p.precio : p.precioSecado;
         return `
         <div class="precio-fila" data-fila="${p.id}">
@@ -119,7 +101,7 @@ const PreciosRapidos = (() => {
     const p = productos.find((x) => x.id === Number(input.dataset.id));
     if (!p) return;
     const clave = input.dataset.clave;
-    const esPieza = clave === 'precioPieza' || clave === 'precioPiezaSecado' || clave === 'costo' || clave === 'costoSecado'; // vacío permitido
+    const esPieza = clave === 'precioPieza' || clave === 'precioPiezaSecado'; // vacío permitido
     let valor = num(input.value);
     if (input.value.trim() === '' && esPieza) valor = null; // vacío = se calcula de la docena
     if (valor === null && !(esPieza && input.value.trim() === '')) {
@@ -137,7 +119,6 @@ const PreciosRapidos = (() => {
       input.value = valor == null ? '' : valor;
       const fila = input.closest('.precio-fila');
       fila.classList.remove('guardado'); void fila.offsetWidth; fila.classList.add('guardado');
-      if (modoCostos) { fila.classList.toggle('precio-fila--sin-costo', sinCosto(p)); const f = fondo.querySelector('.costos-faltan'); const n = productos.filter(sinCosto).length; if (f) { f.textContent = n ? `Faltan ${n} ${n === 1 ? 'prenda' : 'prendas'} sin costo` : '✓ Todas las prendas tienen costo'; f.classList.toggle('costos-faltan--ok', !n); } }
       mensaje(`✓ ${p.nombre}: guardado`);
       avisar();
     } catch (err) {
@@ -167,14 +148,6 @@ const PreciosRapidos = (() => {
         ${campo('', 'nuevoPiezaSecar', 'Secar pieza', '', 'auto')}
       </div>
       <p class="precios-form__nota oculto" data-solo-docena>Precios de arriba = una docena. La media docena se cobra a la mitad. Si dejas la pieza vacía se calcula sola.</p>
-      <details class="costo-detalle${typeof Pin !== 'undefined' && (Pin.adminEn('precios') || Pin.adminEn('admin')) ? '' : ' oculto'}">
-        <summary>💰 Costo para calcular la ganancia <small>(opcional)</small></summary>
-        <p class="precios-form__nota">Lo que te cuesta a ti (jabón, luz, agua…) por la misma cantidad del precio.</p>
-        <div class="precio-fila__campos">
-          ${campo('', 'nuevoCostoLavar', 'Costo lavar', '', '0')}
-          ${campo('', 'nuevoCostoSecar', 'Costo secar', '', '0')}
-        </div>
-      </details>
       <div class="modal-acciones">
         <button type="button" class="boton boton-secundario" data-cancelar>Cancelar</button>
         <button type="submit" class="boton boton-primario">Guardar prenda</button>
@@ -205,10 +178,6 @@ const PreciosRapidos = (() => {
       if (!categoria) return mensaje('Escribe el nombre del grupo.', true);
       if (lavar === null || val('nuevoLavar') === '' || secar === null) return mensaje('Escribe los precios con números, por ejemplo 15.', true);
       const nueva = { nombre, categoria, precio: lavar, precioSecado: secar, activo: true, creadoEn: Date.now() };
-      const cl = num(val('nuevoCostoLavar'));
-      const cs = num(val('nuevoCostoSecar'));
-      if (val('nuevoCostoLavar') !== '' && cl !== null) nueva.costo = cl;
-      if (val('nuevoCostoSecar') !== '' && cs !== null) nueva.costoSecado = cs;
       if (estado.modo === 'docena') {
         nueva.porDocena = true;
         const pl = num(val('nuevoPiezaLavar'));
@@ -258,15 +227,11 @@ const PreciosRapidos = (() => {
     fondo.querySelector('[data-abrir-form]').classList.remove('oculto');
   }
 
-  async function abrir({ nuevo = false, costos = false } = {}) {
+  async function abrir({ nuevo = false } = {}) {
     if (!fondo) crear();
     await cargar();
     cerrarFormulario();
     desdeNuevo = nuevo;
-    modoCostos = costos;
-    fondo.querySelector('#precios-titulo').textContent = costos ? '💰 Costos' : 'Precios';
-    fondo.querySelector('[data-abrir-form]').classList.toggle('oculto', costos);
-    fondo.querySelector('.precios-hoja__pie').classList.toggle('oculto', costos);
     pintar();
     fondo.classList.remove('oculto');
     fondo.querySelector('.precios-hoja').scrollTop = 0;

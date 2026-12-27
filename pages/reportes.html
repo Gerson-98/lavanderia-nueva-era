@@ -31,121 +31,80 @@
       </div>
     </header>
 
-    <main class="app-main">
-      <div class="app-main__header">
-        <h2>Reportes de ventas</h2>
+    <main class="app-main rep">
+      <div class="segmentos rep__periodos" id="rep-periodos" role="group" aria-label="Período">
+        <button type="button" class="segmento activo" data-periodo="dia">Día</button>
+        <button type="button" class="segmento" data-periodo="semana">Semana</button>
+        <button type="button" class="segmento" data-periodo="mes">Mes</button>
+        <button type="button" class="segmento" data-periodo="fechas">Fechas</button>
       </div>
 
-      <div class="tarjetas-resumen">
-        <div class="tarjeta-resumen">
-          <span class="tarjeta-resumen__etiqueta">Hoy</span>
-          <span class="tarjeta-resumen__total" id="resumen-hoy-total">Q 0.00</span>
-          <span class="tarjeta-resumen__cantidad" id="resumen-hoy-cantidad">0 ventas</span>
-        </div>
-        <div class="tarjeta-resumen oculto" id="tarjeta-semana">
-          <span class="tarjeta-resumen__etiqueta">Esta semana</span>
-          <span class="tarjeta-resumen__total" id="resumen-semana-total">Q 0.00</span>
-          <span class="tarjeta-resumen__cantidad" id="resumen-semana-cantidad">0 ventas</span>
-        </div>
-        <div class="tarjeta-resumen oculto" id="tarjeta-mes">
-          <span class="tarjeta-resumen__etiqueta">Este mes</span>
-          <span class="tarjeta-resumen__total" id="resumen-mes-total">Q 0.00</span>
-          <span class="tarjeta-resumen__cantidad" id="resumen-mes-cantidad">0 ventas</span>
-        </div>
+      <div class="rep__nav" id="rep-nav">
+        <button type="button" class="rep__flecha" id="rep-antes" aria-label="Anterior">‹</button>
+        <label class="rep__titulo">
+          <strong id="rep-titulo"></strong>
+          <small>📅 Toca para elegir</small>
+          <input type="date" id="rep-elegir-dia" aria-label="Elegir día" />
+          <input type="month" id="rep-elegir-mes" class="oculto" aria-label="Elegir mes" />
+        </label>
+        <button type="button" class="rep__flecha" id="rep-despues" aria-label="Siguiente">›</button>
+      </div>
+      <div class="rep__rango oculto" id="rep-rango">
+        <label>Desde <input type="date" id="rep-desde" /></label>
+        <label>Hasta <input type="date" id="rep-hasta" /></label>
       </div>
 
-      <section class="ganancia" id="ganancia-semana" aria-live="polite"></section>
+      <section class="rep__cuentas" aria-live="polite">
+        <div class="rep__cuenta"><span>Vendido</span><strong id="rep-vendido">Q 0.00</strong></div>
+        <div class="rep__cuenta rep__cuenta--gasto"><span>− Gastos</span><strong id="rep-gastos">Q 0.00</strong></div>
+        <div class="rep__cuenta rep__cuenta--queda" id="rep-queda-caja"><span>Te quedó</span><strong id="rep-queda">Q 0.00</strong></div>
+        <div class="rep__cuenta rep__cuenta--diezmo oculto" id="rep-diezmo-caja"><span>🙏 Diezmo (10 %)</span><strong id="rep-diezmo">Q 0.00</strong></div>
+        <p class="rep__pendiente oculto" id="rep-pendiente"></p>
+      </section>
 
-      <div class="app-main__header" id="titulo-caja-cajero">
-        <h2 style="font-size:18px;">💵 Para cuadrar caja hoy</h2>
-      </div>
-      <div class="tarjetas-resumen" id="resumen-metodos-pago">
-        <div class="tarjeta-resumen">
-          <span class="tarjeta-resumen__etiqueta">Efectivo</span>
-          <span class="tarjeta-resumen__total" id="resumen-efectivo-total">Q 0.00</span>
-        </div>
-        <div class="tarjeta-resumen">
-          <span class="tarjeta-resumen__etiqueta">Tarjeta</span>
-          <span class="tarjeta-resumen__total" id="resumen-tarjeta-total">Q 0.00</span>
-        </div>
-        <div class="tarjeta-resumen">
-          <span class="tarjeta-resumen__etiqueta">Transferencia / depósito</span>
-          <span class="tarjeta-resumen__total" id="resumen-deposito-total">Q 0.00</span>
-        </div>
-        <div class="tarjeta-resumen oculto">
-          <span class="tarjeta-resumen__etiqueta">🛍️ Pedidos Ya</span>
-          <span class="tarjeta-resumen__total" id="resumen-pedidosya-total">Q 0.00</span>
-          <span class="tarjeta-resumen__cantidad">Se cobra a la cuenta de Pedidos Ya</span>
-        </div>
-      </div>
+      <button type="button" class="boton boton-primario rep__anotar" id="rep-anotar">＋ Anotar gasto</button>
 
-      <div class="pestanas-periodo" id="pestanas-periodo">
-        <button class="pestana-periodo activo" data-periodo="dia">Hoy</button>
-        <button class="pestana-periodo" data-periodo="dia-especifico">Día específico</button>
-        <button class="pestana-periodo oculto" data-periodo="semana-especifica">Semana específica</button>
-        <button class="pestana-periodo oculto" data-periodo="mes-especifico">Mes específico</button>
-        <button class="pestana-periodo oculto" data-periodo="anio-especifico">Año específico</button>
-        <button class="pestana-periodo oculto" data-periodo="rango">Rango de fechas</button>
+      <div class="segmentos rep__listas" id="rep-listas" role="group" aria-label="Qué ver">
+        <button type="button" class="segmento activo" data-lista="ventas">Ventas</button>
+        <button type="button" class="segmento" data-lista="gastos">Gastos</button>
       </div>
+      <div class="rep__lista" id="rep-lista"></div>
+      <button type="button" class="boton boton-secundario rep__mas oculto" id="rep-mas">Ver más</button>
 
-      <div class="filtro-especifico-controles" id="filtro-especifico-controles">
-        <input type="date" id="filtro-fecha-dia" class="oculto" />
-        <input type="date" id="filtro-fecha-semana" class="oculto" title="Elige cualquier día de la semana que quieres ver" />
-        <input type="month" id="filtro-fecha-mes" class="oculto" />
-        <select id="filtro-fecha-anio" class="oculto"></select>
-        <div id="filtro-rango-fechas" class="filtro-rango-fechas oculto">
-          <div class="campo campo--compacto">
-            <label for="filtro-rango-desde">Desde</label>
-            <input type="date" id="filtro-rango-desde" />
-          </div>
-          <div class="campo campo--compacto">
-            <label for="filtro-rango-hasta">Hasta</label>
-            <input type="date" id="filtro-rango-hasta" />
-          </div>
-        </div>
-      </div>
-
-      <div class="app-main__header">
-        <h3 id="titulo-ventas-vendedor" style="font-size:16px; margin:0;">Ventas por vendedor</h3>
-      </div>
-      <div class="pagos-electronicos" id="ventas-por-vendedor"></div>
-
-      <div class="app-main__header">
-        <h3 id="titulo-pagos-electronicos" style="font-size:16px; margin:0;">Depósitos y tarjetas</h3>
-      </div>
-      <div class="pagos-electronicos" id="pagos-electronicos"></div>
-
-      <div class="app-main__header">
-        <h3 id="titulo-periodo-tabla" style="font-size:16px; margin:0;">Ventas de hoy</h3>
-      </div>
-
-      <div class="tabla-reportes-envoltorio">
-        <table class="tabla-reportes">
-          <thead>
-            <tr>
-              <th>N° recibo</th>
-              <th>Fecha y hora</th>
-              <th>Vendedor</th>
-              <th>Método de pago</th>
-              <th>Entrega</th>
-              <th>Cliente</th>
-              <th>Total</th>
-              <th>Recibo</th>
-              <th>Acción</th>
-            </tr>
-          </thead>
-          <tbody id="cuerpo-tabla-reportes"></tbody>
-        </table>
-      </div>
-
-      <div id="estado-vacio-reportes" class="estado-vacio oculto">
-        <span class="icono">🧾</span>
-        <p>No hay ventas registradas en este periodo.</p>
-      </div>
+      <label class="rep__interruptor"><input type="checkbox" class="interruptor" id="rep-ver-diezmo" /> Calcular el diezmo</label>
     </main>
   </div>
 
-  <!-- Recibo (reimpresión) -->
+  <!-- Anotar o cambiar un gasto -->
+  <div class="fondo-modal oculto" id="fondo-gasto">
+    <form class="tarjeta-modal rep-gasto" id="form-gasto" role="dialog" aria-modal="true" aria-labelledby="gasto-titulo" novalidate>
+      <button type="button" class="boton-cerrar-modal-x" id="gasto-cerrar" aria-label="Cerrar">✕</button>
+      <h3 id="gasto-titulo">Anotar gasto</h3>
+      <div class="rep-gasto__tipos" id="gasto-tipos"></div>
+      <div class="campo oculto" id="gasto-campo-otro">
+        <label for="gasto-otro">¿En qué?</label>
+        <input type="text" id="gasto-otro" maxlength="60" placeholder="Ej. Reparar lavadora" autocomplete="off" />
+      </div>
+      <div class="campo-doble">
+        <div class="campo">
+          <label for="gasto-monto">¿Cuánto? (Q)</label>
+          <input type="text" id="gasto-monto" inputmode="decimal" placeholder="0.00" autocomplete="off" />
+        </div>
+        <div class="campo">
+          <label for="gasto-fecha">¿Qué día?</label>
+          <input type="date" id="gasto-fecha" />
+        </div>
+      </div>
+      <p class="mensaje-error" id="gasto-error" role="alert"></p>
+      <div class="modal-acciones">
+        <button type="button" class="boton boton-secundario oculto" id="gasto-eliminar">🗑️ Eliminar</button>
+        <button type="submit" class="boton boton-primario">Guardar</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <script src="../js/sha256.js"></script>
   <script src="../js/db.js"></script>
   <script src="../js/auth.js"></script>
@@ -154,8 +113,6 @@
   <script src="../js/impresora-ble.js"></script>
   <script src="../js/recibo.js"></script>
   <script src="../js/reportes.js"></script>
-  <script src="../js/precios-rapidos.js"></script>
-  <script src="../js/ganancia.js"></script>
   <script src="../js/registrar-sw.js"></script>
 </body>
 </html>

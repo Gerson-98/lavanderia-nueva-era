@@ -7,20 +7,14 @@
  *   dice y vuelve a pedir. permiso 'admin' = solo administración.
  *   Si todavía no hay ningún código creado, avisa y ofrece ir a Usuarios.
  *
- * Pin.exigir(permiso, titulo) → Promise<persona | null>
- *   Para entrar a una sección (Reportes, Productos…): pide el código una vez
- *   y lo recuerda unos minutos en esta pestaña.
- *
- * Pin.adminEn(permiso) → boolean
- *   ¿La sección se abrió con el código de una administradora? (para mostrar
- *   costos y ganancias solo a ella).
+ * Solo se usa al recibir un pedido, al cobrarlo y al eliminar una venta. Lo
+ * demás (caja, precios, entregar, Reportes) queda a nombre de la sesión abierta.
  */
 const Pin = (() => {
   const MIN = 3;
   const MAX = 8;
   const MAX_FALLOS = 5;
   const ESPERA_MS = 30000;
-  const RECUERDO_MS = 10 * 60 * 1000;
 
   let enCurso = null;
   let fallos = 0;
@@ -28,11 +22,8 @@ const Pin = (() => {
 
   const NOMBRE_PERMISO = {
     vender: 'recibir pedidos',
-    cobrar: 'cobrar y entregar pedidos',
-    caja: 'abrir o cerrar caja',
-    clientes: 'ver clientes',
-    precios: 'cambiar precios',
-    admin: 'entrar aquí (solo administración)',
+    cobrar: 'cobrar pedidos',
+    admin: 'eliminar ventas (solo la administración)',
   };
 
   function pedir(titulo = 'Ingresa tu código', permiso = null) {
@@ -57,28 +48,6 @@ const Pin = (() => {
     promesa.then(liberar, liberar);
     enCurso = promesa;
     return promesa;
-  }
-
-  async function exigir(permiso, titulo) {
-    const clave = 'pin_ok_' + permiso;
-    try {
-      const guardado = JSON.parse(sessionStorage.getItem(clave) || 'null');
-      if (guardado && guardado.hasta > Date.now()) return guardado;
-    } catch (e) { /* valor viejo: se vuelve a pedir */ }
-    const quien = await pedir(titulo, permiso);
-    if (!quien) return null;
-    const registro = { ...quien, hasta: Date.now() + RECUERDO_MS };
-    sessionStorage.setItem(clave, JSON.stringify(registro));
-    return registro;
-  }
-
-  function adminEn(permiso) {
-    try {
-      const g = JSON.parse(sessionStorage.getItem('pin_ok_' + permiso) || 'null');
-      return !!(g && g.hasta > Date.now() && g.admin);
-    } catch (e) {
-      return false;
-    }
   }
 
   // ---------- Sin códigos todavía ----------
@@ -229,5 +198,5 @@ const Pin = (() => {
     });
   }
 
-  return { pedir, exigir, adminEn, MIN, MAX };
+  return { pedir, MIN, MAX };
 })();

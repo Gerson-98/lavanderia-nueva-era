@@ -1,732 +1,395 @@
 /**
- * reportes.js — Reportes de ventas sin gráficas (pages/reportes.html).
+ * reportes.js — Reportes (pages/reportes.html), solo administración.
+ *
+ * Una sola cuenta: Vendido − Gastos = Te quedó, por día, semana, mes o fechas.
+ *  - Vendido: lo cobrado en el período (campo "fecha" de la venta), sin las
+ *    eliminadas ni lo que sigue "por cobrar" (cuenta el día en que se paga).
+ *  - Gastos: todo lo del almacén "gastos" de tipo gasto. Hay de dos clases:
+ *    los anotados aquí (sin cajaId: luz, empleados… no tocan el efectivo de la
+ *    caja) y los registrados en Caja (con cajaId: solo se cambian en Caja).
+ *  - Diezmo: 10 % de lo que quedó, solo si la dueña lo activa (Ajustes.diezmo).
+ *
+ * Rendimiento: solo se lee el período elegido, por el índice "fecha"; las
+ * listas se pintan de 31 en 31 y el detalle de una venta al abrirla.
  */
-
 document.addEventListener('DOMContentLoaded', async () => {
-  // Reportes es solo para administrador: un cajero que escriba la dirección
-  // a mano vuelve a Inicio.
   const sesion = Auth.requerirAdmin('../index.html', 'inicio.html');
   if (!sesion) return;
 
-  document.getElementById('nombre-usuario-activo').textContent = sesion.nombre;
-  document.getElementById('boton-salir').addEventListener('click', () => {
+  const $ = (id) => document.getElementById(id);
+  $('nombre-usuario-activo').textContent = sesion.nombre;
+  $('boton-salir').addEventListener('click', () => {
     Auth.logout();
     window.location.href = '../index.html';
   });
 
-  const cuerpoTablaEl = document.getElementById('cuerpo-tabla-reportes');
-  const estadoVacioEl = document.getElementById('estado-vacio-reportes');
-  const tablaEnvoltorioEl = document.querySelector('.tabla-reportes-envoltorio');
-  const pestanas = document.querySelectorAll('.pestana-periodo');
-  const tituloPeriodoTablaEl = document.getElementById('titulo-periodo-tabla');
-  const inputFiltroDia = document.getElementById('filtro-fecha-dia');
-  const inputFiltroSemana = document.getElementById('filtro-fecha-semana');
-  const inputFiltroMes = document.getElementById('filtro-fecha-mes');
-  const selectFiltroAnio = document.getElementById('filtro-fecha-anio');
-  const divFiltroRango = document.getElementById('filtro-rango-fechas');
-  const inputRangoDesde = document.getElementById('filtro-rango-desde');
-  const inputRangoHasta = document.getElementById('filtro-rango-hasta');
+  const POR_PAGINA = 31;
+  const TIPOS = [['👩‍💼', 'Empleados'], ['💡', 'Luz'], ['🚰', 'Agua'], ['🧴', 'Jabón'], ['🏠', 'Alquiler'], ['✏️', 'Otro']];
 
-  const etiquetasMetodoPago = {
-    efectivo: 'Efectivo',
-    tarjeta: 'Tarjeta',
-    deposito: 'Depósito',
-    transferencia: 'Transferencia',
-    pedidosya: 'Pedidos Ya',
-    pendiente: 'Por cobrar',
-  };
+  // ---------- Utilidades ----------
+  const esc = (t) => { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+  const dinero = (n) => (n < 0 ? '− ' : '') + 'Q ' + Math.abs(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sumar = (lista, campo) => Math.round(lista.reduce((a, x) => a + (x[campo] || 0), 0) * 100) / 100;
+  const dia0 = (f) => { const d = new Date(f); d.setHours(0, 0, 0, 0); return d; };
+  const masDias = (f, n) => { const d = dia0(f); d.setDate(d.getDate() + n); return d; };
+  const lunes = (f) => masDias(f, -((dia0(f).getDay() + 6) % 7));
+  const iso = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  // "yyyy-mm-dd" como fecha LOCAL (new Date('yyyy-mm-dd') la corre un día).
+  const deIso = (t) => { const [a, m, d] = t.split('-').map(Number); return new Date(a, m - 1, d || 1); };
+  const texto = (f, op) => { const t = new Date(f).toLocaleDateString('es-GT', op); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const hora = (f) => new Date(f).toLocaleTimeString('es-GT', { hour: 'numeric', minute: '2-digit' });
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-  const cacheUsuarios = new Map();
-
-  const esAdmin = Auth.esAdministrador(sesion);
-  if (esAdmin) {
-    document.getElementById('tarjeta-semana').classList.remove('oculto');
-    document.getElementById('tarjeta-mes').classList.remove('oculto');
-    document.querySelectorAll('.pestana-periodo').forEach((b) => b.classList.remove('oculto'));
+  let tToast = null;
+  function toast(t) {
+    $('toast').textContent = t;
+    $('toast').classList.add('visible');
+    clearTimeout(tToast);
+    tToast = setTimeout(() => $('toast').classList.remove('visible'), 2600);
   }
 
-  let periodoActual = 'dia';
-  let todasLasVentas = [];
+  // ---------- Período elegido ----------
+  let periodo = 'dia';
+  let ancla = dia0(Date.now()); // cualquier día dentro del período
+  let desde = masDias(ancla, -6);
+  let hasta = ancla;
 
-  // Valores elegidos en los controles de filtro específico (se recuerdan
-  // aunque el usuario cambie de pestaña y vuelva).
-  let fechaDiaSeleccionada = null; // Date
-  let fechaSemanaSeleccionada = null; // Date (cualquier día dentro de la semana)
-  let mesSeleccionado = null; // { anio, mes(0-11) }
-  let anioSeleccionado = null; // number
-  let rangoDesdeSeleccionado = null; // Date
-  let rangoHastaSeleccionado = null; // Date
-
-  function formatearPrecio(precio) {
-    return 'Q ' + precio.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // { inicio, fin } con fin exclusivo.
+  function rango() {
+    if (periodo === 'semana') { const l = lunes(ancla); return { inicio: l, fin: masDias(l, 7) }; }
+    if (periodo === 'mes') return { inicio: new Date(ancla.getFullYear(), ancla.getMonth(), 1), fin: new Date(ancla.getFullYear(), ancla.getMonth() + 1, 1) };
+    if (periodo === 'fechas') return { inicio: desde, fin: masDias(hasta, 1) };
+    return { inicio: ancla, fin: masDias(ancla, 1) };
   }
 
-  function inicioDeHoy() {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
+  function titulo({ inicio, fin }) {
+    const corto = (f) => new Date(f).toLocaleDateString('es-GT', { day: 'numeric', month: 'short' });
+    if (periodo === 'mes') return texto(inicio, { month: 'long', year: 'numeric' });
+    if (periodo === 'semana') return `${corto(inicio)} al ${corto(masDias(fin, -1))}`;
+    const dif = Math.round((dia0(Date.now()) - ancla) / 864e5);
+    if (dif === 0) return `Hoy, ${corto(ancla)}`;
+    if (dif === 1) return `Ayer, ${corto(ancla)}`;
+    return texto(ancla, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  function finDeHoy() {
-    const d = new Date();
-    d.setHours(23, 59, 59, 999);
-    return d;
+  function mover(n) {
+    if (periodo === 'mes') ancla = new Date(ancla.getFullYear(), ancla.getMonth() + n, 1);
+    else ancla = masDias(ancla, n * (periodo === 'semana' ? 7 : 1));
+    cargar();
   }
 
-  function inicioDeSemana() {
-    // Semana calendario lunes-domingo.
-    const d = inicioDeHoy();
-    const diaSemana = d.getDay(); // 0=domingo, 1=lunes, ... 6=sábado
-    const diff = diaSemana === 0 ? 6 : diaSemana - 1; // días desde el lunes
-    d.setDate(d.getDate() - diff);
-    return d;
+  // ---------- Datos y cuenta ----------
+  let ventas = [];
+  let gastos = [];
+  let lista = 'ventas';
+  let limite = POR_PAGINA;
+  let verDiezmo = false;
+  let turno = 0;
+  const diasAbiertos = new Set();
+  const ventasAbiertas = new Set();
+
+  const cuenta = (v) => !v.cancelada && v.porCobrar !== 1;
+
+  async function cargar({ conservar = false } = {}) {
+    const miTurno = ++turno;
+    const r = rango();
+    if (!conservar) { limite = POR_PAGINA; diasAbiertos.clear(); ventasAbiertas.clear(); }
+
+    // Controles
+    document.querySelectorAll('#rep-periodos .segmento').forEach((b) => b.classList.toggle('activo', b.dataset.periodo === periodo));
+    $('rep-nav').classList.toggle('oculto', periodo === 'fechas');
+    $('rep-rango').classList.toggle('oculto', periodo !== 'fechas');
+    $('rep-elegir-mes').classList.toggle('oculto', periodo !== 'mes');
+    $('rep-elegir-dia').classList.toggle('oculto', periodo === 'mes');
+    $('rep-titulo').textContent = titulo(r);
+    $('rep-despues').disabled = r.fin.getTime() > Date.now();
+    const hoy = iso(new Date());
+    [$('rep-elegir-dia'), $('rep-desde'), $('rep-hasta')].forEach((i) => { i.max = hoy; });
+    $('rep-elegir-mes').max = hoy.slice(0, 7);
+    $('rep-elegir-dia').value = iso(ancla);
+    $('rep-elegir-mes').value = iso(ancla).slice(0, 7);
+    $('rep-desde').value = iso(desde);
+    $('rep-hasta').value = iso(hasta);
+
+    const a = r.inicio.getTime();
+    const b = r.fin.getTime() - 1;
+    const [vs, gs] = await Promise.all([
+      DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', a, b),
+      DB.obtenerRangoIndice(DB.STORES.GASTOS, 'fecha', a, b),
+    ]);
+    if (miTurno !== turno) return; // ya se eligió otro período
+    ventas = vs.sort((x, y) => y.fecha - x.fecha);
+    gastos = gs.filter((g) => (g.tipo || 'gasto') === 'gasto').sort((x, y) => y.fecha - x.fecha);
+    pintar();
   }
 
-  function finDeSemana() {
-    const inicio = inicioDeSemana();
-    const d = new Date(inicio);
-    d.setDate(d.getDate() + 6);
-    d.setHours(23, 59, 59, 999);
-    return d;
+  function pintar() {
+    const vendido = sumar(ventas.filter(cuenta), 'total');
+    const gastado = sumar(gastos, 'monto');
+    const queda = Math.round((vendido - gastado) * 100) / 100;
+    $('rep-vendido').textContent = dinero(vendido);
+    $('rep-gastos').textContent = dinero(gastado);
+    $('rep-queda').textContent = dinero(queda);
+    $('rep-queda-caja').classList.toggle('rep__cuenta--falta', queda < 0);
+    $('rep-diezmo-caja').classList.toggle('oculto', !verDiezmo);
+    $('rep-diezmo').textContent = dinero(Math.round(Math.max(0, queda) * 10) / 100);
+    const debe = sumar(ventas.filter((v) => !v.cancelada && v.porCobrar === 1), 'total');
+    $('rep-pendiente').classList.toggle('oculto', !debe);
+    $('rep-pendiente').textContent = `Por cobrar: ${dinero(debe)} (aún no está sumado)`;
+    pintarLista();
   }
 
-  function inicioDeMes() {
-    const d = new Date();
-    d.setDate(1);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }
-
-  function finDeMes() {
-    const d = new Date();
-    d.setMonth(d.getMonth() + 1, 0); // último día del mes actual
-    d.setHours(23, 59, 59, 999);
-    return d;
-  }
-
-  // --- Helpers para filtros de periodo específico (parametrizados) ---
-
-  function inicioDeDia(fecha) {
-    const d = new Date(fecha);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }
-
-  function finDeDia(fecha) {
-    const d = new Date(fecha);
-    d.setHours(23, 59, 59, 999);
-    return d;
-  }
-
-  function inicioDeSemanaDesde(fecha) {
-    const d = inicioDeDia(fecha);
-    const diaSemana = d.getDay(); // 0=domingo, 1=lunes, ... 6=sábado
-    const diff = diaSemana === 0 ? 6 : diaSemana - 1; // días desde el lunes
-    d.setDate(d.getDate() - diff);
-    return d;
-  }
-
-  function finDeSemanaDesde(fecha) {
-    const inicio = inicioDeSemanaDesde(fecha);
-    const d = new Date(inicio);
-    d.setDate(d.getDate() + 6);
-    d.setHours(23, 59, 59, 999);
-    return d;
-  }
-
-  function inicioDeMesDesde(anio, mes) {
-    const d = new Date(anio, mes, 1);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }
-
-  function finDeMesDesde(anio, mes) {
-    const d = new Date(anio, mes + 1, 0);
-    d.setHours(23, 59, 59, 999);
-    return d;
-  }
-
-  function inicioDeAnio(anio) {
-    const d = new Date(anio, 0, 1);
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }
-
-  function finDeAnio(anio) {
-    const d = new Date(anio, 11, 31);
-    d.setHours(23, 59, 59, 999);
-    return d;
-  }
-
-  // Parsea un valor "yyyy-mm-dd" de <input type="date"> como fecha LOCAL
-  // (evita el corrimiento de un día que causa `new Date('yyyy-mm-dd')`,
-  // que interpreta el string como UTC).
-  function parsearFechaLocal(valor) {
-    const [anio, mes, dia] = valor.split('-').map(Number);
-    return new Date(anio, mes - 1, dia);
-  }
-
-  const nombresMes = [
-    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
-    'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
-  ];
-
-  function formatearFechaCorta(fecha) {
-    return fecha.toLocaleDateString('es-GT', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  }
-
-  let ventasActivas = [];
-
-  function filtrarPorRango(ventas, inicio, fin) {
-    const inicioMs = inicio.getTime();
-    const finMs = fin.getTime();
-    return ventas.filter((v) => v.fecha >= inicioMs && v.fecha <= finMs);
-  }
-
-  function sumarTotales(ventas) {
-    return ventas.reduce((acc, v) => acc + (v.total || 0), 0);
-  }
-
-  function actualizarTarjetasResumen() {
-    const ventasHoy = filtrarPorRango(ventasActivas, inicioDeHoy(), finDeHoy());
-    const ventasSemana = filtrarPorRango(ventasActivas, inicioDeSemana(), finDeSemana());
-    const ventasMes = filtrarPorRango(ventasActivas, inicioDeMes(), finDeMes());
-
-    document.getElementById('resumen-hoy-total').textContent = formatearPrecio(sumarTotales(ventasHoy));
-    document.getElementById('resumen-hoy-cantidad').textContent = `${ventasHoy.length} venta${ventasHoy.length === 1 ? '' : 's'}`;
-
-    document.getElementById('resumen-semana-total').textContent = formatearPrecio(sumarTotales(ventasSemana));
-    document.getElementById('resumen-semana-cantidad').textContent = `${ventasSemana.length} venta${ventasSemana.length === 1 ? '' : 's'}`;
-
-    document.getElementById('resumen-mes-total').textContent = formatearPrecio(sumarTotales(ventasMes));
-    document.getElementById('resumen-mes-cantidad').textContent = `${ventasMes.length} venta${ventasMes.length === 1 ? '' : 's'}`;
-  }
-
-  function actualizarResumenMetodosPago() {
-    const ventasHoy = filtrarPorRango(ventasActivas, inicioDeHoy(), finDeHoy());
-    const porMetodo = { efectivo: 0, tarjeta: 0, deposito: 0, pedidosya: 0 };
-    ventasHoy.forEach((v) => {
-      const m = v.metodoPago === 'transferencia' ? 'deposito' : v.metodoPago;
-      if (porMetodo[m] !== undefined) porMetodo[m] += v.total || 0;
-    });
-    document.getElementById('resumen-efectivo-total').textContent = formatearPrecio(porMetodo.efectivo);
-    document.getElementById('resumen-tarjeta-total').textContent = formatearPrecio(porMetodo.tarjeta);
-    document.getElementById('resumen-deposito-total').textContent = formatearPrecio(porMetodo.deposito);
-    document.getElementById('resumen-pedidosya-total').textContent = formatearPrecio(porMetodo.pedidosya);
-  }
-
-  // Devuelve { inicio, fin, etiqueta } según el filtro específico elegido
-  // (periodoActual). Este rango es el que aplica a la TABLA y a la
-  // GANANCIA del periodo — las tarjetas de resumen de arriba (Hoy/Semana/Mes)
-  // siempre usan el día/semana/mes actual real, sin importar este filtro.
-  function obtenerRangoFiltroActual() {
-    if (periodoActual === 'dia') {
-      return { inicio: inicioDeHoy(), fin: finDeHoy(), etiqueta: 'de hoy' };
+  // ---------- Listas ----------
+  function pintarLista() {
+    document.querySelectorAll('#rep-listas .segmento').forEach((b) => b.classList.toggle('activo', b.dataset.lista === lista));
+    const cont = $('rep-lista');
+    cont.innerHTML = '';
+    let filas;
+    if (lista === 'gastos') filas = gastos.map((g) => () => filaGasto(g));
+    else if (periodo === 'dia') filas = ventas.map((v) => () => filaVenta(v));
+    else {
+      const porDia = new Map();
+      ventas.forEach((v) => {
+        const k = dia0(v.fecha).getTime();
+        if (!porDia.has(k)) porDia.set(k, []);
+        porDia.get(k).push(v);
+      });
+      filas = [...porDia].map(([k, vs]) => () => filaDia(k, vs));
     }
-    if (periodoActual === 'dia-especifico') {
-      const fecha = fechaDiaSeleccionada || new Date();
-      return {
-        inicio: inicioDeDia(fecha),
-        fin: finDeDia(fecha),
-        etiqueta: `del ${formatearFechaCorta(fecha)}`,
-      };
+    if (!filas.length) {
+      cont.innerHTML = `<p class="rep__vacio">${lista === 'gastos' ? 'No hay gastos anotados en estas fechas.' : 'No hay ventas en estas fechas.'}</p>`;
     }
-    if (periodoActual === 'semana-especifica') {
-      const fecha = fechaSemanaSeleccionada || new Date();
-      const inicio = inicioDeSemanaDesde(fecha);
-      const fin = finDeSemanaDesde(fecha);
-      return {
-        inicio,
-        fin,
-        etiqueta: `de la semana del ${formatearFechaCorta(inicio)} al ${formatearFechaCorta(fin)}`,
-      };
-    }
-    if (periodoActual === 'mes-especifico') {
-      const { anio, mes } = mesSeleccionado || { anio: new Date().getFullYear(), mes: new Date().getMonth() };
-      return {
-        inicio: inicioDeMesDesde(anio, mes),
-        fin: finDeMesDesde(anio, mes),
-        etiqueta: `de ${nombresMes[mes]} ${anio}`,
-      };
-    }
-    if (periodoActual === 'anio-especifico') {
-      const anio = anioSeleccionado || new Date().getFullYear();
-      return { inicio: inicioDeAnio(anio), fin: finDeAnio(anio), etiqueta: `del año ${anio}` };
-    }
-    if (periodoActual === 'rango') {
-      const desde = rangoDesdeSeleccionado || inicioDeHoy();
-      const hasta = rangoHastaSeleccionado || finDeHoy();
-      return {
-        inicio: inicioDeDia(desde),
-        fin: finDeDia(hasta),
-        etiqueta: `del ${formatearFechaCorta(desde)} al ${formatearFechaCorta(hasta)}`,
-      };
-    }
-    // Fallback: hoy.
-    return { inicio: inicioDeHoy(), fin: finDeHoy(), etiqueta: 'de hoy' };
+    filas.slice(0, limite).forEach((f) => cont.appendChild(f()));
+    $('rep-mas').classList.toggle('oculto', filas.length <= limite);
   }
 
-  function obtenerVentasDelPeriodo() {
-    const { inicio, fin } = obtenerRangoFiltroActual();
-    return filtrarPorRango(ventasActivas, inicio, fin);
+  function fila(clase, izquierda, abajo, monto, chevron) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `rep-fila ${clase}`;
+    b.innerHTML = `<span class="rep-fila__txt"><strong>${izquierda}</strong>${abajo ? `<small>${abajo}</small>` : ''}</span><span class="rep-fila__monto">${monto}</span><span class="rep-fila__chev" aria-hidden="true">${chevron ? '›' : ''}</span>`;
+    return b;
   }
 
-  function obtenerVentasDelPeriodoParaTabla() {
-    const { inicio, fin } = obtenerRangoFiltroActual();
-    return filtrarPorRango(todasLasVentas, inicio, fin);
-  }
-
-  function actualizarTituloPeriodoTabla() {
-    const { etiqueta } = obtenerRangoFiltroActual();
-    tituloPeriodoTablaEl.textContent = `Ventas ${etiqueta}`;
-  }
-
-  async function obtenerNombreCajero(usuarioId) {
-    if (cacheUsuarios.has(usuarioId)) {
-      return cacheUsuarios.get(usuarioId);
-    }
-    const usuario = await DB.obtenerPorId(DB.STORES.USUARIOS, usuarioId);
-    const nombre = usuario ? usuario.nombre : 'Desconocido';
-    cacheUsuarios.set(usuarioId, nombre);
-    return nombre;
-  }
-
-  function detallePagoHtml(venta) {
-    const partes = [];
-    if (venta.bancoNombre) partes.push(venta.bancoNombre);
-    if (venta.numeroCuenta) partes.push(`Cta. ${venta.numeroCuenta}`);
-    if (venta.numeroTransaccion) partes.push(`Trans. ${venta.numeroTransaccion}`);
-    if (partes.length === 0) return '';
-    return `<br /><small class="detalle-pago">${escaparHtml(partes.join(' · '))}</small>`;
-  }
-
-  function escaparHtml(texto) {
-    const div = document.createElement('div');
-    div.textContent = texto;
-    return div.innerHTML;
-  }
-
-  async function cancelarVenta(venta) {
-    const confirmacion = window.confirm(
-      `¿Cancelar la venta N° ${venta.numeroRecibo} por ${formatearPrecio(venta.total || 0)}?\nEsta acción no se puede deshacer.`
-    );
-    if (!confirmacion) return;
-
-    const motivo = window.prompt('Motivo de la cancelación (opcional):', '') || '';
-
-    const responsable = await Pin.pedir('Cancelar venta', 'admin');
-    if (!responsable) return;
-
-    // Se lee de nuevo: pudo cobrarse o entregarse mientras esta pantalla estaba abierta.
-    const actual = (await DB.obtenerPorId(DB.STORES.VENTAS, venta.id)) || venta;
-    if (actual.cancelada) return;
-    const ventaActualizada = {
-      ...actual,
-      cancelada: true,
-      fechaCancelacion: Date.now(),
-      motivoCancelacion: motivo,
-      canceladaPor: responsable.nombre,
+  function filaDia(k, vs) {
+    const caja = document.createElement('div');
+    const pagadas = vs.filter(cuenta);
+    const debe = vs.filter((v) => !v.cancelada && v.porCobrar === 1).length;
+    const abajo = [plural(pagadas.length, 'venta', 'ventas'), debe ? `${debe} por cobrar` : ''].filter(Boolean).join(' · ');
+    const b = fila('', esc(texto(k, { weekday: 'long', day: 'numeric', month: 'short' })), abajo, dinero(sumar(pagadas, 'total')), true);
+    const abrir = () => {
+      const abierto = diasAbiertos.has(k);
+      b.classList.toggle('abierta', abierto);
+      b.setAttribute('aria-expanded', abierto);
+      if (abierto) {
+        const d = document.createElement('div');
+        d.className = 'rep-dia';
+        vs.forEach((v) => d.appendChild(filaVenta(v)));
+        caja.appendChild(d);
+      } else if (caja.children[1]) caja.children[1].remove();
     };
-
-    await DB.actualizar(DB.STORES.VENTAS, ventaActualizada);
-
-    const indice = todasLasVentas.findIndex((v) => v.id === venta.id);
-    if (indice !== -1) todasLasVentas[indice] = ventaActualizada;
-    // Los totales de dinero cuentan solo lo cobrado (lo "por cobrar" aún no es dinero).
-    ventasActivas = todasLasVentas.filter((v) => !v.cancelada && v.porCobrar !== 1);
-
-    actualizarTarjetasResumen();
-    actualizarResumenMetodosPago();
-    window.dispatchEvent(new Event('ventas-cambiaron')); // la ganancia se recalcula
-    await renderizarTabla();
+    b.addEventListener('click', () => { if (!diasAbiertos.delete(k)) diasAbiertos.add(k); abrir(); });
+    caja.appendChild(b);
+    abrir();
+    return caja;
   }
 
-  // ---------- Depósitos y tarjetas del periodo ----------
-
-  const pagosElectronicosEl = document.getElementById('pagos-electronicos');
-  const tituloPagosElectronicosEl = document.getElementById('titulo-pagos-electronicos');
-  let mapaClientes = new Map();
-
-  function renderizarBloquePagos(ventas, metodo, icono, titulo) {
-    const pagos = ventas.filter((v) => v.metodoPago === metodo || (metodo === 'deposito' && v.metodoPago === 'transferencia')).sort((a, b) => b.fecha - a.fecha);
-    const total = pagos.reduce((acc, v) => acc + (v.total || 0), 0);
-    const cantidad = pagos.length;
-
-    if (cantidad === 0) {
-      return `
-        <section class="pago-bloque">
-          <div class="pago-bloque__cabecera">
-            <span class="pago-bloque__titulo">${icono} ${titulo}</span>
-            <span class="pago-bloque__total">${formatearPrecio(0)}</span>
-          </div>
-          <p class="pago-bloque__vacio">No hubo pagos con ${titulo.toLowerCase()} en este periodo.</p>
-        </section>`;
-    }
-
-    const porBanco = new Map();
-    pagos.forEach((v) => {
-      const banco = v.bancoNombre || 'Sin banco';
-      const acumulado = porBanco.get(banco) || { cantidad: 0, total: 0 };
-      acumulado.cantidad += 1;
-      acumulado.total += v.total || 0;
-      porBanco.set(banco, acumulado);
-    });
-    const chipsBancos = Array.from(porBanco.entries())
-      .sort((a, b) => b[1].total - a[1].total)
-      .map(([banco, datos]) => `
-        <span class="pago-banco-chip">
-          <strong>${escaparHtml(banco)}</strong>
-          <span>${datos.cantidad} ${datos.cantidad === 1 ? 'pago' : 'pagos'} · ${formatearPrecio(datos.total)}</span>
-        </span>`)
-      .join('');
-
-    const etiquetaDato = metodo === 'deposito' ? 'Cuenta del cliente' : 'No. de transacción';
-    const filas = pagos.map((v) => {
-      const cliente = v.clienteNombre || (v.clienteId != null && mapaClientes.get(v.clienteId)) || '—';
-      const dato = (metodo === 'deposito' ? v.numeroCuenta : v.numeroTransaccion) || '—';
-      const fecha = new Date(v.fecha).toLocaleString('es-GT', {
-        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-      });
-      return `
-        <tr>
-          <td>${fecha}</td>
-          <td>${v.numeroRecibo}</td>
-          <td>${escaparHtml(cliente)}</td>
-          <td>${escaparHtml(v.bancoNombre || '—')}</td>
-          <td>${escaparHtml(dato)}</td>
-          <td>${formatearPrecio(v.total || 0)}</td>
-        </tr>`;
-    }).join('');
-
-    return `
-      <section class="pago-bloque">
-        <div class="pago-bloque__cabecera">
-          <span class="pago-bloque__titulo">${icono} ${titulo}</span>
-          <span class="pago-bloque__total">${formatearPrecio(total)}</span>
-          <span class="pago-bloque__cantidad">${cantidad} ${cantidad === 1 ? 'pago' : 'pagos'}</span>
-        </div>
-        <div class="pago-bancos">${chipsBancos}</div>
-        <div class="pagos-tabla-envoltorio">
-          <table class="tabla-reportes">
-            <thead>
-              <tr><th>Fecha y hora</th><th>Recibo</th><th>Cliente</th><th>Banco</th><th>${etiquetaDato}</th><th>Monto</th></tr>
-            </thead>
-            <tbody>${filas}</tbody>
-          </table>
-        </div>
-      </section>`;
+  function filaVenta(v) {
+    const caja = document.createElement('div');
+    const debe = v.porCobrar === 1 && !v.cancelada;
+    const estado = v.cancelada ? `Eliminada${v.canceladaPor ? ' por ' + esc(v.canceladaPor) : ''}` : debe ? 'Por cobrar' : hora(v.fecha);
+    const b = fila(v.cancelada ? 'rep-fila--eliminada' : debe ? 'rep-fila--debe' : '', `#${v.numeroRecibo} ${esc((v.clienteNombre || '').trim() || 'Sin nombre')}`, estado, dinero(v.total || 0), !v.cancelada);
+    caja.appendChild(b);
+    if (v.cancelada) { b.disabled = true; return caja; }
+    const abrir = async () => {
+      const abierta = ventasAbiertas.has(v.id);
+      b.classList.toggle('abierta', abierta);
+      b.setAttribute('aria-expanded', abierta);
+      if (!abierta) { if (caja.children[1]) caja.children[1].remove(); return; }
+      const lineas = await DB.obtenerPorIndice(DB.STORES.DETALLE_VENTA, 'ventaId', v.id);
+      if (!ventasAbiertas.has(v.id) || caja.children[1]) return;
+      const d = document.createElement('div');
+      d.className = 'rep-venta';
+      d.innerHTML = `
+        <ul class="plista__lineas">${lineas.map((l) => `<li><span>${l.cantidad} × ${esc(l.nombreProducto)}</span><span>${dinero(l.subtotal != null ? l.subtotal : (l.precioUnitario + (l.extra || 0)) * l.cantidad)}</span></li>`).join('') || '<li>Sin detalle</li>'}</ul>
+        <div class="rep-venta__acciones">
+          <button type="button" class="boton boton-secundario" data-recibo>🧾 Ver recibo</button>
+          <button type="button" class="boton boton-secundario boton-eliminar rep-venta__eliminar" data-eliminar>🗑️ Eliminar venta</button>
+        </div>`;
+      d.querySelector('[data-recibo]').addEventListener('click', async () => Recibo.abrir(await Recibo.armar(v)));
+      d.querySelector('[data-eliminar]').addEventListener('click', () => eliminarVenta(v));
+      caja.appendChild(d);
+    };
+    b.addEventListener('click', () => { if (!ventasAbiertas.delete(v.id)) ventasAbiertas.add(v.id); abrir(); });
+    abrir();
+    return caja;
   }
 
-  function renderizarPagosElectronicos() {
-    const { etiqueta } = obtenerRangoFiltroActual();
-    tituloPagosElectronicosEl.textContent = `Depósitos y tarjetas ${etiqueta}`;
-    const ventas = obtenerVentasDelPeriodo();
-    pagosElectronicosEl.innerHTML =
-      renderizarBloquePagos(ventas, 'deposito', '🏦', 'Depósitos') +
-      renderizarBloquePagos(ventas, 'tarjeta', '💳', 'Tarjeta');
+  function filaGasto(g) {
+    const deCaja = g.cajaId != null;
+    const b = fila('', esc(g.descripcion || 'Gasto'), esc(texto(g.fecha, { day: 'numeric', month: 'short', year: 'numeric' })) + (deCaja ? ' · anotado en Caja' : ''), dinero(g.monto || 0), !deCaja);
+    if (deCaja) b.disabled = true;
+    else b.addEventListener('click', () => abrirGasto(g));
+    return b;
   }
 
-  async function renderizarVentasPorVendedor() {
-    const { etiqueta } = obtenerRangoFiltroActual();
-    document.getElementById('titulo-ventas-vendedor').textContent = `Ventas por vendedor ${etiqueta}`;
-    const contenedor = document.getElementById('ventas-por-vendedor');
-
-    const ventas = obtenerVentasDelPeriodo();
-    if (ventas.length === 0) {
-      contenedor.innerHTML = '<section class="pago-bloque"><p class="pago-bloque__vacio">No hubo ventas en este periodo.</p></section>';
-      return;
-    }
-
-    const porVendedor = new Map();
-    ventas.forEach((v) => {
-      const acumulado = porVendedor.get(v.usuarioId) || { cantidad: 0, total: 0 };
-      acumulado.cantidad += 1;
-      acumulado.total += v.total || 0;
-      porVendedor.set(v.usuarioId, acumulado);
-    });
-
-    const filas = [];
-    for (const [usuarioId, datos] of porVendedor.entries()) {
-      filas.push({ nombre: await obtenerNombreCajero(usuarioId), ...datos });
-    }
-    filas.sort((a, b) => b.total - a.total);
-
-    contenedor.innerHTML = `
-      <section class="pago-bloque">
-        <div class="pagos-tabla-envoltorio">
-          <table class="tabla-reportes">
-            <thead><tr><th>Vendedor</th><th>Ventas</th><th>Total vendido</th></tr></thead>
-            <tbody>
-              ${filas.map((f) => `
-                <tr>
-                  <td>${escaparHtml(f.nombre)}</td>
-                  <td>${f.cantidad}</td>
-                  <td>${formatearPrecio(f.total)}</td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-      </section>`;
-  }
-
-  // La tabla muestra las ventas de 50 en 50 ("Mostrar más"): con miles de
-  // ventas en un mes o rango, pintarlas todas a la vez traba el iPad. Los
-  // totales de arriba se siguen calculando sobre todas las ventas.
-  const TAMANO_PAGINA_VENTAS = 50;
-  let limiteVentasTabla = TAMANO_PAGINA_VENTAS;
-  let claveFiltroAnterior = '';
-  const botonMasVentas = document.createElement('button');
-  botonMasVentas.type = 'button';
-  botonMasVentas.className = 'boton boton-secundario oculto';
-  botonMasVentas.style.cssText = 'display:block;margin:12px auto;';
-  tablaEnvoltorioEl.insertAdjacentElement('afterend', botonMasVentas);
-  botonMasVentas.addEventListener('click', () => {
-    limiteVentasTabla += TAMANO_PAGINA_VENTAS;
-    renderizarTabla();
-  });
-
-  async function renderizarTabla() {
-    await renderizarVentasPorVendedor();
-    renderizarPagosElectronicos();
-    const ventasPeriodo = obtenerVentasDelPeriodoParaTabla().slice().sort((a, b) => b.fecha - a.fecha);
-
-    // Al cambiar de período o filtro se vuelve a las primeras 50.
-    const claveFiltro = [
-      periodoActual,
-      inputFiltroDia.value,
-      inputFiltroSemana.value,
-      inputFiltroMes.value,
-      selectFiltroAnio.value,
-      inputRangoDesde.value,
-      inputRangoHasta.value,
-    ].join('|');
-    if (claveFiltro !== claveFiltroAnterior) {
-      claveFiltroAnterior = claveFiltro;
-      limiteVentasTabla = TAMANO_PAGINA_VENTAS;
-    }
-
-    cuerpoTablaEl.innerHTML = '';
-
-    if (ventasPeriodo.length === 0) {
-      estadoVacioEl.classList.remove('oculto');
-      tablaEnvoltorioEl.classList.add('oculto');
-      botonMasVentas.classList.add('oculto');
-      return;
-    }
-
-    estadoVacioEl.classList.add('oculto');
-    tablaEnvoltorioEl.classList.remove('oculto');
-
-    const restantes = ventasPeriodo.length - limiteVentasTabla;
-    botonMasVentas.classList.toggle('oculto', restantes <= 0);
-    botonMasVentas.textContent = `Mostrar más (${Math.max(restantes, 0)} restantes)`;
-
-    for (const venta of ventasPeriodo.slice(0, limiteVentasTabla)) {
-      const nombreCajero = await obtenerNombreCajero(venta.cobradoPorId ?? venta.usuarioId);
-      const fechaFormateada = new Date(venta.fecha).toLocaleString('es-GT', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      const etiquetaMetodo = etiquetasMetodoPago[venta.metodoPago] ||
-        (venta.metodoPago ? venta.metodoPago.charAt(0).toUpperCase() + venta.metodoPago.slice(1) : '—');
-      const etiquetaEntrega = venta.esPedidosYa
-        ? '🛍️ Pedidos Ya'
-        : venta.esDomicilio ? '🛵 Domicilio' : '🏬 Local';
-      const etiquetaCliente = venta.clienteNombre && venta.clienteNombre.trim() !== ''
-        ? escaparHtml(venta.clienteNombre)
-        : '—';
-
-      const fila = document.createElement('tr');
-      if (venta.cancelada) fila.classList.add('fila-venta-cancelada');
-
-      let celdaAccion;
-      if (venta.cancelada) {
-        const motivoTexto = venta.motivoCancelacion ? ` — ${venta.motivoCancelacion}` : '';
-        const tituloTexto = `Cancelada por ${venta.canceladaPor || 'desconocido'}${motivoTexto}`;
-        celdaAccion = `<span class="etiqueta-venta-cancelada" title="${escaparHtml(tituloTexto)}">Cancelada</span>`;
-      } else {
-        celdaAccion = `<button type="button" class="boton-cancelar-venta" data-venta-id="${venta.id}">🗑️ Cancelar</button>`;
-      }
-
-      fila.innerHTML = `
-        <td>${venta.numeroRecibo}</td>
-        <td>${fechaFormateada}</td>
-        <td>${escaparHtml(nombreCajero)}</td>
-        <td>${etiquetaMetodo}${detallePagoHtml(venta)}</td>
-        <td>${etiquetaEntrega}</td>
-        <td>${etiquetaCliente}</td>
-        <td>${formatearPrecio(venta.total || 0)}</td>
-        <td>${venta.cancelada ? '' : `<button type="button" class="boton-reimprimir-recibo" data-venta-id="${venta.id}">🖨️ Ver / Imprimir</button>`}</td>
-        <td>${celdaAccion}</td>
-      `;
-
-      if (!venta.cancelada) {
-        const boton = fila.querySelector('.boton-cancelar-venta');
-        boton.addEventListener('click', () => cancelarVenta(venta));
-      }
-
-      const botonRecibo = fila.querySelector('.boton-reimprimir-recibo');
-      if (botonRecibo) botonRecibo.addEventListener('click', () => abrirReciboDesdeHistorial(venta, nombreCajero));
-
-      cuerpoTablaEl.appendChild(fila);
-    }
-  }
-
-  function mostrarControlDeFiltro() {
-    inputFiltroDia.classList.add('oculto');
-    inputFiltroSemana.classList.add('oculto');
-    inputFiltroMes.classList.add('oculto');
-    selectFiltroAnio.classList.add('oculto');
-    divFiltroRango.classList.add('oculto');
-
-    if (periodoActual === 'dia-especifico') inputFiltroDia.classList.remove('oculto');
-    if (periodoActual === 'semana-especifica') inputFiltroSemana.classList.remove('oculto');
-    if (periodoActual === 'mes-especifico') inputFiltroMes.classList.remove('oculto');
-    if (periodoActual === 'anio-especifico') selectFiltroAnio.classList.remove('oculto');
-    if (periodoActual === 'rango') divFiltroRango.classList.remove('oculto');
-  }
-
-  async function refrescarVistaFiltrada() {
-    await asegurarVentasCargadas();
-    actualizarTarjetasResumen();
-    actualizarResumenMetodosPago();
-    actualizarTituloPeriodoTabla();
-    await renderizarTabla();
-  }
-
-  pestanas.forEach((boton) => {
-    boton.addEventListener('click', () => {
-      pestanas.forEach((b) => b.classList.remove('activo'));
-      boton.classList.add('activo');
-      periodoActual = boton.dataset.periodo;
-      mostrarControlDeFiltro();
-      refrescarVistaFiltrada();
-    });
-  });
-
-  inputFiltroDia.addEventListener('change', () => {
-    if (!inputFiltroDia.value) return;
-    fechaDiaSeleccionada = parsearFechaLocal(inputFiltroDia.value);
-    refrescarVistaFiltrada();
-  });
-
-  inputFiltroSemana.addEventListener('change', () => {
-    if (!inputFiltroSemana.value) return;
-    fechaSemanaSeleccionada = parsearFechaLocal(inputFiltroSemana.value);
-    refrescarVistaFiltrada();
-  });
-
-  inputFiltroMes.addEventListener('change', () => {
-    if (!inputFiltroMes.value) return;
-    const [anio, mes] = inputFiltroMes.value.split('-').map(Number);
-    mesSeleccionado = { anio, mes: mes - 1 };
-    refrescarVistaFiltrada();
-  });
-
-  inputRangoDesde.addEventListener('change', () => {
-    if (!inputRangoDesde.value) return;
-    rangoDesdeSeleccionado = parsearFechaLocal(inputRangoDesde.value);
-    if (rangoHastaSeleccionado && rangoDesdeSeleccionado > rangoHastaSeleccionado) {
-      rangoHastaSeleccionado = rangoDesdeSeleccionado;
-      inputRangoHasta.value = inputRangoDesde.value;
-    }
-    refrescarVistaFiltrada();
-  });
-
-  inputRangoHasta.addEventListener('change', () => {
-    if (!inputRangoHasta.value) return;
-    rangoHastaSeleccionado = parsearFechaLocal(inputRangoHasta.value);
-    if (rangoDesdeSeleccionado && rangoHastaSeleccionado < rangoDesdeSeleccionado) {
-      rangoDesdeSeleccionado = rangoHastaSeleccionado;
-      inputRangoDesde.value = inputRangoHasta.value;
-    }
-    refrescarVistaFiltrada();
-  });
-
-  selectFiltroAnio.addEventListener('change', () => {
-    anioSeleccionado = Number(selectFiltroAnio.value);
-    refrescarVistaFiltrada();
-  });
-
-  async function inicializarControlesDeFiltro() {
-    const hoy = new Date();
-    const isoHoy = hoy.toISOString ? new Date(hoy.getTime() - hoy.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '';
-
-    fechaDiaSeleccionada = hoy;
-    fechaSemanaSeleccionada = hoy;
-    mesSeleccionado = { anio: hoy.getFullYear(), mes: hoy.getMonth() };
-    anioSeleccionado = hoy.getFullYear();
-
-    inputFiltroDia.value = isoHoy;
-    inputFiltroSemana.value = isoHoy;
-    rangoDesdeSeleccionado = hoy;
-    rangoHastaSeleccionado = hoy;
-    inputRangoDesde.value = isoHoy;
-    inputRangoHasta.value = isoHoy;
-    const mesTexto = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
-    inputFiltroMes.value = mesTexto;
-
-    // Años con al menos una venta registrada, más el año actual real.
-    const anioActualReal = new Date().getFullYear();
-    const anios = new Set([anioActualReal]);
-    // Años con ventas: basta mirar la primera y la última (índice de fecha).
-    const primera = await DB.primeraClaveDeIndice(DB.STORES.VENTAS, 'fecha');
-    const ultima = await DB.ultimaClaveDeIndice(DB.STORES.VENTAS, 'fecha');
-    if (primera != null && ultima != null) {
-      for (let y = new Date(primera).getFullYear(); y <= new Date(ultima).getFullYear(); y += 1) anios.add(y);
-    }
-    const aniosOrdenados = Array.from(anios).sort((a, b) => b - a);
-
-    selectFiltroAnio.innerHTML = '';
-    aniosOrdenados.forEach((anio) => {
-      const opcion = document.createElement('option');
-      opcion.value = String(anio);
-      opcion.textContent = String(anio);
-      selectFiltroAnio.appendChild(opcion);
-    });
-    selectFiltroAnio.value = String(anioActualReal);
-
-    mostrarControlDeFiltro();
-  }
-
-  // Rendimiento: solo se leen las ventas del rango que hace falta (las
-  // tarjetas Hoy/Semana/Mes + el período elegido en el filtro), por el índice
-  // de fecha. Al cambiar el filtro a otro período se vuelve a leer ese rango.
-  let rangoCargado = null;
-  async function asegurarVentasCargadas() {
-    const r = obtenerRangoFiltroActual();
-    const desde = Math.min(inicioDeMes().getTime(), inicioDeSemana().getTime(), r.inicio.getTime());
-    const hasta = Math.max(finDeMes().getTime(), finDeSemana().getTime(), r.fin.getTime());
-    if (rangoCargado && desde >= rangoCargado.desde && hasta <= rangoCargado.hasta) return;
-    todasLasVentas = await DB.obtenerRangoIndice(DB.STORES.VENTAS, 'fecha', desde, hasta);
-    // Los totales de dinero cuentan solo lo cobrado (lo "por cobrar" aún no es dinero).
-    ventasActivas = todasLasVentas.filter((v) => !v.cancelada && v.porCobrar !== 1);
-    rangoCargado = { desde, hasta };
-  }
-
-  async function cargarDatos() {
+  // La venta no se borra: queda marcada, con quién la eliminó y cuándo.
+  async function eliminarVenta(v) {
+    if (!window.confirm(`¿Eliminar la venta #${v.numeroRecibo} por ${dinero(v.total || 0)}?\nYa no se sumará y no se puede deshacer.`)) return;
+    const quien = await Pin.pedir('Eliminar venta', 'admin');
+    if (!quien) return;
     try {
-      const clientes = await DB.obtenerTodos(DB.STORES.CLIENTES);
-      mapaClientes = new Map(clientes.map((c) => [c.id, c.nombre]));
+      // Se lee de nuevo: pudo cobrarse o entregarse mientras esta pantalla estaba abierta.
+      const actual = (await DB.obtenerPorId(DB.STORES.VENTAS, v.id)) || v;
+      if (!actual.cancelada) {
+        await DB.actualizar(DB.STORES.VENTAS, { ...actual, cancelada: true, fechaCancelacion: Date.now(), motivoCancelacion: '', canceladaPor: quien.nombre });
+      }
+      toast(`Venta #${v.numeroRecibo} eliminada`);
+      await cargar({ conservar: true });
     } catch (err) {
-      mapaClientes = new Map();
+      toast('No se pudo eliminar. Intenta de nuevo.');
     }
-    await inicializarControlesDeFiltro();
-    await asegurarVentasCargadas();
-    actualizarTarjetasResumen();
-    actualizarResumenMetodosPago();
-    actualizarTituloPeriodoTabla();
-
-    await renderizarTabla();
   }
 
-  // ---------- Ver / reimprimir una venta (js/recibo.js, el mismo de Vender) ----------
-  async function abrirReciboDesdeHistorial(venta, nombreCajero) {
-    Recibo.abrir(await Recibo.armar(venta, nombreCajero));
-  }
+  // ---------- Anotar / cambiar un gasto ----------
+  let gastoActual = null;
+  let tipoGasto = '';
+  let guardando = false;
+  $('gasto-tipos').innerHTML = TIPOS.map(([i, n]) => `<button type="button" class="rep-gasto__tipo" data-tipo="${n}"><span aria-hidden="true">${i}</span>${n}</button>`).join('');
 
-  await cargarDatos();
+  function elegirTipo(t) {
+    tipoGasto = t;
+    document.querySelectorAll('.rep-gasto__tipo').forEach((b) => b.classList.toggle('activo', b.dataset.tipo === t));
+    $('gasto-campo-otro').classList.toggle('oculto', t !== 'Otro');
+  }
+  const errorGasto = (t) => { $('gasto-error').textContent = t; $('gasto-error').classList.toggle('visible', !!t); };
+
+  function abrirGasto(g = null) {
+    gastoActual = g;
+    errorGasto('');
+    $('gasto-titulo').textContent = g ? 'Cambiar gasto' : 'Anotar gasto';
+    $('gasto-eliminar').classList.toggle('oculto', !g);
+    const conocido = g && TIPOS.some(([, n]) => n === g.descripcion && n !== 'Otro');
+    elegirTipo(g ? (conocido ? g.descripcion : 'Otro') : '');
+    $('gasto-otro').value = g && !conocido ? g.descripcion : '';
+    $('gasto-monto').value = g ? g.monto : '';
+    // Fecha sugerida: hoy; si se está viendo un período pasado, su último día.
+    const ultimo = masDias(rango().fin, -1);
+    const hoy = dia0(Date.now());
+    $('gasto-fecha').max = iso(hoy);
+    $('gasto-fecha').value = iso(g ? new Date(g.fecha) : ultimo < hoy ? ultimo : hoy);
+    $('fondo-gasto').classList.remove('oculto');
+  }
+  const cerrarGasto = () => { $('fondo-gasto').classList.add('oculto'); gastoActual = null; };
+
+  $('form-gasto').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (guardando) return;
+    const descripcion = tipoGasto === 'Otro' ? $('gasto-otro').value.trim().replace(/\s+/g, ' ') : tipoGasto;
+    // "1,200.50" y "25,50" se entienden igual que los escribe la gente.
+    let t = $('gasto-monto').value.replace(/[Qq\s]/g, '');
+    t = /,\d{1,2}$/.test(t) && !t.includes('.') ? t.replace(',', '.') : t.replace(/,/g, '');
+    const monto = /^\d+(\.\d+)?$/.test(t) ? Math.round(Number(t) * 100) / 100 : NaN;
+    if (!tipoGasto) return errorGasto('Elige en qué se gastó.');
+    if (!descripcion) return errorGasto('Escribe en qué se gastó.');
+    if (!(monto > 0)) return errorGasto('Escribe cuánto fue, por ejemplo 150.');
+    if (!$('gasto-fecha').value) return errorGasto('Elige el día del gasto.');
+    const dia = deIso($('gasto-fecha').value);
+    if (dia > Date.now()) return errorGasto('Ese día todavía no llega.');
+    guardando = true;
+    try {
+      const mismoDia = gastoActual && iso(new Date(gastoActual.fecha)) === iso(dia);
+      const fecha = mismoDia ? gastoActual.fecha : iso(dia) === iso(new Date()) ? Date.now() : dia.getTime() + 12 * 36e5;
+      if (gastoActual) await DB.actualizar(DB.STORES.GASTOS, { ...gastoActual, descripcion, monto, fecha });
+      else await DB.agregar(DB.STORES.GASTOS, { fecha, usuarioId: sesion.id, descripcion, monto, tipo: 'gasto', creadoEn: Date.now() });
+      cerrarGasto();
+      lista = 'gastos';
+      const r = rango();
+      const fuera = fecha < r.inicio.getTime() || fecha >= r.fin.getTime();
+      toast(fuera ? `✓ ${descripcion} guardado el ${texto(fecha, { day: 'numeric', month: 'long' }).toLowerCase()}` : `✓ ${descripcion}: ${dinero(monto)}`);
+      await cargar({ conservar: true });
+    } catch (err) {
+      errorGasto('No se pudo guardar. Intenta de nuevo.');
+    } finally {
+      guardando = false;
+    }
+  });
+
+  $('gasto-eliminar').addEventListener('click', async () => {
+    const g = gastoActual;
+    if (!g || !window.confirm(`¿Eliminar el gasto "${g.descripcion}" de ${dinero(g.monto)}?`)) return;
+    try {
+      await DB.eliminar(DB.STORES.GASTOS, g.id);
+      cerrarGasto();
+      toast('Gasto eliminado');
+      await cargar({ conservar: true });
+    } catch (err) {
+      errorGasto('No se pudo eliminar. Intenta de nuevo.');
+    }
+  });
+
+  // ---------- Eventos ----------
+  $('gasto-tipos').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tipo]');
+    if (!b) return;
+    elegirTipo(b.dataset.tipo);
+    errorGasto('');
+    $(tipoGasto === 'Otro' ? 'gasto-otro' : 'gasto-monto').focus();
+  });
+  $('gasto-cerrar').addEventListener('click', cerrarGasto);
+  $('fondo-gasto').addEventListener('click', (e) => { if (e.target === $('fondo-gasto')) cerrarGasto(); });
+  $('rep-anotar').addEventListener('click', () => abrirGasto());
+  $('rep-antes').addEventListener('click', () => mover(-1));
+  $('rep-despues').addEventListener('click', () => mover(1));
+  $('rep-mas').addEventListener('click', () => { limite += POR_PAGINA; pintarLista(); });
+  $('rep-periodos').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-periodo]');
+    if (!b) return;
+    periodo = b.dataset.periodo;
+    cargar();
+  });
+  $('rep-listas').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lista]');
+    if (!b) return;
+    lista = b.dataset.lista;
+    limite = POR_PAGINA;
+    pintarLista();
+  });
+  // El calendario está invisible sobre el título: un toque lo abre.
+  [$('rep-elegir-dia'), $('rep-elegir-mes')].forEach((i) => {
+    i.addEventListener('click', () => { try { i.showPicker(); } catch (err) { /* el navegador lo abre solo */ } });
+    i.addEventListener('change', () => {
+      if (!i.value) return;
+      const f = deIso(i.value);
+      ancla = f > Date.now() ? dia0(Date.now()) : f;
+      cargar();
+    });
+  });
+  $('rep-desde').addEventListener('change', () => {
+    if (!$('rep-desde').value) return;
+    desde = deIso($('rep-desde').value);
+    if (desde > hasta) hasta = desde;
+    cargar();
+  });
+  $('rep-hasta').addEventListener('change', () => {
+    if (!$('rep-hasta').value) return;
+    hasta = deIso($('rep-hasta').value);
+    if (hasta < desde) desde = hasta;
+    cargar();
+  });
+  $('rep-ver-diezmo').addEventListener('change', async (e) => {
+    verDiezmo = e.target.checked;
+    pintar();
+    try {
+      const aj = (await DB.obtenerPorId(DB.STORES.AJUSTES, 1)) || { id: 1 };
+      await DB.actualizar(DB.STORES.AJUSTES, { ...aj, diezmo: verDiezmo });
+    } catch (err) { /* se queda solo en pantalla */ }
+  });
+
+  try {
+    const aj = await DB.obtenerPorId(DB.STORES.AJUSTES, 1);
+    verDiezmo = !!(aj && aj.diezmo);
+  } catch (err) { verDiezmo = false; }
+  $('rep-ver-diezmo').checked = verDiezmo;
+  await cargar();
 });

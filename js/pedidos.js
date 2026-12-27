@@ -316,9 +316,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const r = await CobroPendiente.abrir(v, { permitirSinCobrar: alEntregar, cliente: nombre });
       if (!r) return;
       if (alEntregar) {
-        // Quien cobró es quien entrega; "sin cobrar" pide el código aparte.
-        const quien = r === 'cobrado' ? { id: v.cobradoPorId, nombre: v.cobradoPor } : await Pin.pedir('Entregar sin cobrar', 'cobrar');
-        if (!quien) return;
+        // Quien cobró es quien entrega; sin cobrar queda la persona con sesión.
+        const quien = r === 'cobrado' ? { id: v.cobradoPorId, nombre: v.cobradoPor } : { id: sesion.id, nombre: sesion.nombre };
         await marcarEntregado(v, quien);
         toast(r === 'cobrado' ? `🎉 Pedido #${v.numeroRecibo}: cobrado y entregado` : `🎉 Pedido #${v.numeroRecibo}: entregado (queda por cobrar)`);
       } else {
@@ -336,9 +335,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     enProceso.add(v.id);
     try {
       if (nuevo === 'entregado') {
-        const quien = await Pin.pedir('Entregar pedido', 'cobrar');
-        if (!quien) return;
-        await marcarEntregado(v, quien);
+        if (!Auth.puede(sesion, 'cobrar')) { toast('Tu cuenta no puede entregar pedidos.'); return; }
+        await marcarEntregado(v, { id: sesion.id, nombre: sesion.nombre });
         abiertos.delete(v.id);
       } else {
         v.estado = nuevo;

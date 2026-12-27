@@ -16,7 +16,6 @@ const ARCHIVOS_ESTATICOS = [
   './js/iconos.js',
   './js/cobro-pendiente.js',
   './js/recibo.js',
-  './js/ganancia.js',
   './js/shell.js',
   './js/pin.js',
   './js/app.js',

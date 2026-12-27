@@ -811,9 +811,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Editor de precios rápido (js/precios-rapidos.js): al guardar, se repinta.
-  document.getElementById('boton-precios').addEventListener('click', async () => {
-    if (await Pin.exigir('precios', 'Cambiar precios')) PreciosRapidos.abrir();
-  });
+  // Solo lo ve quien tiene el permiso "Cambiar precios y prendas".
+  const botonPrecios = document.getElementById('boton-precios');
+  botonPrecios.classList.toggle('oculto', !Auth.puede(sesion, 'precios'));
+  botonPrecios.addEventListener('click', () => PreciosRapidos.abrir());
   window.addEventListener('productos-cambiaron', async (e) => {
     const nuevoId = e.detail && e.detail.nuevoId;
     await cargarProductos();

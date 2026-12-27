@@ -28,8 +28,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const campoPrecioSecado = document.getElementById('producto-precio-secado');
   const campoPorDocena = document.getElementById('producto-por-docena');
   const camposPieza = document.getElementById('campos-pieza');
-  const campoCostoLavado = document.getElementById('producto-costo-lavado');
-  const campoCostoSecado = document.getElementById('producto-costo-secado');
   const campoPiezaLavado = document.getElementById('producto-pieza-lavado');
   const campoPiezaSecado = document.getElementById('producto-pieza-secado');
   campoPorDocena.addEventListener('change', () => camposPieza.classList.toggle('oculto', !campoPorDocena.checked));
@@ -77,14 +75,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('boton-nuevo-producto').addEventListener('click', () => {
     PreciosRapidos.abrir({ nuevo: true });
   });
-
-  // Costos: solo si Productos se abrió con el código de la administración.
-  const esAdminAqui = () => Pin.adminEn('precios');
-  const botonCostos = document.getElementById('boton-costos');
-  const mostrarCostos = () => botonCostos.classList.toggle('oculto', !esAdminAqui());
-  botonCostos.addEventListener('click', () => PreciosRapidos.abrir({ costos: true }));
-  window.addEventListener('codigo-ok', mostrarCostos);
-  mostrarCostos();
 
   document.getElementById('boton-cancelar-modal').addEventListener('click', () => {
     cerrarModal();
@@ -208,10 +198,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           delete producto.precioPieza;
           delete producto.precioPiezaSecado;
         }
-        if (esAdminAqui()) {
-          producto.costo = numOpcional(campoCostoLavado);
-          producto.costoSecado = numOpcional(campoCostoSecado);
-        }
         producto.categoria = categoria || '';
         delete producto.imagenBlob;
         if (blobFotoSeleccionada) {
@@ -224,7 +210,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           precio,
           precioSecado,
           ...(campoPorDocena.checked ? { porDocena: true, precioPieza: numOpcional(campoPiezaLavado), precioPiezaSecado: numOpcional(campoPiezaSecado) } : {}),
-          ...(esAdminAqui() ? { costo: numOpcional(campoCostoLavado), costoSecado: numOpcional(campoCostoSecado) } : {}),
           categoria: categoria || '',
           activo: true,
           creadoEn: Date.now(),
@@ -266,10 +251,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       campoPiezaLavado.value = producto.precioPieza == null ? '' : producto.precioPieza;
       campoPiezaSecado.value = producto.precioPiezaSecado == null ? '' : producto.precioPiezaSecado;
       camposPieza.classList.toggle('oculto', !producto.porDocena);
-      campoCostoLavado.value = producto.costo == null ? '' : producto.costo;
-      campoCostoSecado.value = producto.costoSecado == null ? '' : producto.costoSecado;
-      document.getElementById('detalle-costo').open = producto.costo != null || producto.costoSecado != null;
-      document.getElementById('detalle-costo').classList.toggle('oculto', !esAdminAqui());
 
       if (producto.imagenBlob) {
         blobFotoSeleccionada = producto.imagenBlob;
